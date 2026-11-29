@@ -4,6 +4,95 @@ An RPG narrative companion: track playthroughs, log story events on a timeline, 
 
 CS 420 · Team 2 · University of Nevada, Reno. The design doc is in [`docs/CS420 - Design.pdf`](docs/CS420%20-%20Design.pdf).
 
+## Running the backend
+
+Use Python 3.13 and a running PostgreSQL 17 instance.
+
+### Set up PostgreSQL
+
+If you already have access to the Chronicle databases locally or on a shared
+instance, skip this step and use the connection settings provided to you.
+
+For a fresh local installation, connect to the default database as the
+PostgreSQL administrator. Use the administrator password you chose during
+installation. If `psql` is unavailable in PowerShell, open **SQL Shell (psql)**
+from the Windows Start menu and connect to `localhost` on port `5432`
+with `postgres` as both the database and username.
+
+```powershell
+psql -h localhost -p 5432 -U postgres -d postgres
+```
+
+At the `psql` prompt, run these commands one at a time. When `\password`
+prompts you, enter and confirm a new password for `chronicle_app`. This
+keeps the password out of your command history.
+
+```sql
+CREATE ROLE chronicle_app LOGIN;
+\password chronicle_app
+CREATE DATABASE chronicle_dev OWNER chronicle_app;
+CREATE DATABASE chronicle_test OWNER chronicle_app;
+\q
+```
+
+### Configure and start the API
+
+From the repository root in PowerShell:
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+if (-not (Test-Path -LiteralPath .env)) {
+    Copy-Item -LiteralPath .env.example -Destination .env
+}
+```
+
+Open `backend/.env` in VS Code and replace the example password with the
+password for `chronicle_app`. For a shared instance, use the host, port, and
+credentials provided to you. Environment variables with the same names override
+the file. In VS Code, you can select `backend/.venv/Scripts/python.exe` as the
+Python interpreter. The commands below use that interpreter directly.
+
+Start the API from `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+In a second PowerShell terminal, check both endpoints:
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/health
+curl.exe -i http://127.0.0.1:8000/health/db
+```
+
+`/health` checks the API process. `/health/db` also opens a connection, runs
+`SELECT 1`, and closes the connection. Each returns HTTP 200 with
+`{"status":"ok"}` when healthy. A database configuration or connection failure
+returns HTTP 503 with `{"detail":"Database unavailable."}`. If that happens,
+check that PostgreSQL is running and that the local connection settings match
+the host, port, role, and database you use in `psql`.
+
+Run the unit tests from `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+With PostgreSQL running and the configured role allowed to connect to
+`chronicle_test`, opt in to the live database test:
+
+```powershell
+$env:CHRONICLE_RUN_DB_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Remove-Item Env:CHRONICLE_RUN_DB_TESTS
+```
+
+The live test reuses the configured host, port, role, and password, explicitly
+selects `chronicle_test` regardless of `CHRONICLE_DB_NAME`, and runs a read-only
+query.
+
 ## Running the frontend
 
 Requires Node 20+.
