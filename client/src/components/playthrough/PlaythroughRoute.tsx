@@ -1,0 +1,29 @@
+import { Navigate, Outlet, useParams } from 'react-router'
+import { usePlaythrough } from '../../hooks/queries'
+import { ButtonLink } from '../ui/Button'
+import { EmptyState, Loading } from '../ui/bits'
+import { type PlaythroughContext, defaultSection } from './context'
+
+/** Loads /p/:id and hands it to nested pages via outlet context. */
+export function PlaythroughRoute() {
+  const { id = '' } = useParams()
+  const { data: pt, isPending, error } = usePlaythrough(id)
+
+  if (isPending) return <Loading />
+  if (error || !pt) {
+    return (
+      <EmptyState title="Playthrough not found" action={<ButtonLink to="/playthroughs">Back to playthroughs</ButtonLink>}>
+        It may have been deleted, or it belongs to a different account.
+      </EmptyState>
+    )
+  }
+  const ctx: PlaythroughContext = { pt, crumb: `${pt.game.title} · ${pt.name}` }
+  return <Outlet context={ctx} />
+}
+
+export function PlaythroughIndex() {
+  const { id = '' } = useParams()
+  const { data: pt } = usePlaythrough(id)
+  if (!pt) return null
+  return <Navigate to={`/p/${id}/${defaultSection(pt)}`} replace />
+}
