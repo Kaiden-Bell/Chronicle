@@ -2,3 +2,16 @@ CLAUDE.MD
 node_modules/
 dist/
 .DS_Store
+
+# Local backend configuration and Python artifacts
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
