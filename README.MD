@@ -74,6 +74,32 @@ returns HTTP 503 with `{"detail":"Database unavailable."}`. If that happens,
 check that PostgreSQL is running and that the local connection settings match
 the host, port, role, and database you use in `psql`.
 
+### Create the tables
+
+The whole schema is in `backend/schema.sql`. Create the tables from `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.migrate
+.\.venv\Scripts\python.exe -m app.migrate --database chronicle_test
+```
+
+The first command uses the database named in `.env`; `--database` picks
+another one. The file runs in one transaction, so a failure leaves no tables
+behind. If the tables already exist, the command changes nothing, so it is
+safe to run again.
+
+To pick up a change to `schema.sql`, recreate the database as the PostgreSQL
+administrator (this deletes its data), then run the command again:
+
+```sql
+DROP DATABASE chronicle_dev;
+CREATE DATABASE chronicle_dev OWNER chronicle_app;
+```
+
+The tables and an ER diagram are described in [`docs/schema.md`](docs/schema.md).
+
+### Run the tests
+
 Run the unit tests from `backend/`:
 
 ```powershell
@@ -81,7 +107,7 @@ Run the unit tests from `backend/`:
 ```
 
 With PostgreSQL running and the configured role allowed to connect to
-`chronicle_test`, opt in to the live database test:
+`chronicle_test`, opt in to the live database tests:
 
 ```powershell
 $env:CHRONICLE_RUN_DB_TESTS = '1'
@@ -89,9 +115,12 @@ $env:CHRONICLE_RUN_DB_TESTS = '1'
 Remove-Item Env:CHRONICLE_RUN_DB_TESTS
 ```
 
-The live test reuses the configured host, port, role, and password, explicitly
-selects `chronicle_test` regardless of `CHRONICLE_DB_NAME`, and runs a read-only
-query.
+The live tests reuse the configured host, port, role, and password, and
+explicitly select `chronicle_test` regardless of `CHRONICLE_DB_NAME`. The schema
+tests create the tables in a temporary schema that they drop afterwards, so
+they never touch the tables in `public`. The role needs permission to create
+schemas in `chronicle_test`; it has that if it owns the database, as in the
+setup above.
 
 ## Running the frontend
 
