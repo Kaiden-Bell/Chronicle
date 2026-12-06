@@ -32,11 +32,11 @@ class MigrationTests(DatabaseSchemaTestCase):
         self.db.execute(SCHEMA_FILE.read_text(encoding="utf-8"))
 
     def test_check_of_empty_schema_does_not_create_tables(self):
-        self.assertEqual(self.run_migration(check=True), MigrationStatus(0, (1, 2)))
+        self.assertEqual(self.run_migration(check=True), MigrationStatus(0, (1, 2, 3)))
         self.assertEqual(self.relations(), [])
-        self.assertEqual(self.run_migration(), MigrationStatus(2, ()))
-        self.assertEqual(len(self.relations()), 10)
-        self.assertEqual(self.run_migration(check=True), MigrationStatus(2, ()))
+        self.assertEqual(self.run_migration(), MigrationStatus(3, ()))
+        self.assertEqual(len(self.relations()), 11)
+        self.assertEqual(self.run_migration(check=True), MigrationStatus(3, ()))
 
     def test_cli_verifies_local_endpoint_before_initializing(self):
         settings = local_test_settings()
@@ -51,7 +51,7 @@ class MigrationTests(DatabaseSchemaTestCase):
             f"Verified target: [{settings.host}]:{settings.port} / {TEST_DATABASE} / {self.schema}",
             output.getvalue(),
         )
-        self.assertEqual(self.run_migration(check=True), MigrationStatus(2, ()))
+        self.assertEqual(self.run_migration(check=True), MigrationStatus(3, ()))
 
     def test_adopts_a2_only_on_request_and_preserves_existing_rows(self):
         self.create_baseline()
@@ -69,13 +69,13 @@ class MigrationTests(DatabaseSchemaTestCase):
         """, (game,)).fetchone()
 
         original_relations = self.relations()
-        self.assertEqual(self.run_migration(check=True), MigrationStatus(0, (2,), needs_adoption=True))
+        self.assertEqual(self.run_migration(check=True), MigrationStatus(0, (2, 3), needs_adoption=True))
         with self.assertRaisesRegex(MigrationError, "--adopt-baseline"):
             self.run_migration()
         self.assertEqual(self.relations(), original_relations)
 
-        self.assertEqual(self.run_migration(adopt_baseline=True), MigrationStatus(2, ()))
-        self.assertEqual(self.run_migration(), MigrationStatus(2, ()))
+        self.assertEqual(self.run_migration(adopt_baseline=True), MigrationStatus(3, ()))
+        self.assertEqual(self.run_migration(), MigrationStatus(3, ()))
         self.assertEqual(
             self.db.execute("SELECT id, updated_at FROM playthroughs").fetchall(), [playthrough]
         )
@@ -127,8 +127,8 @@ class MigrationTests(DatabaseSchemaTestCase):
             sql.Identifier(other), sql.Identifier(self.schema)
         ))
 
-        self.assertEqual(self.run_migration(), MigrationStatus(2, ()))
-        self.assertEqual(self.run_migration(check=True), MigrationStatus(2, ()))
+        self.assertEqual(self.run_migration(), MigrationStatus(3, ()))
+        self.assertEqual(self.run_migration(check=True), MigrationStatus(3, ()))
         self.assertEqual(self.db.execute("SELECT id FROM users").fetchall(), [])
 
     def test_rejects_versioned_schema_drift(self):
@@ -148,11 +148,11 @@ class MigrationTests(DatabaseSchemaTestCase):
         with connect_to_test_database(local_test_settings()) as other, other.transaction():
             other.execute("SELECT pg_advisory_xact_lock(%s)", (MIGRATION_LOCK,))
             self.db.execute("SET lock_timeout TO '100ms'")
-            self.assertEqual(self.run_migration(check=True), MigrationStatus(0, (1, 2)))
+            self.assertEqual(self.run_migration(check=True), MigrationStatus(0, (1, 2, 3)))
             with self.assertRaises(errors.LockNotAvailable):
                 self.run_migration()
         self.assertEqual(self.relations(), [])
-        self.assertEqual(self.run_migration(), MigrationStatus(2, ()))
+        self.assertEqual(self.run_migration(), MigrationStatus(3, ()))
 
     def test_failed_upgrade_rolls_back_all_changes_on_a_fresh_install(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -161,24 +161,45 @@ class MigrationTests(DatabaseSchemaTestCase):
             with self.assertRaises(errors.DivisionByZero):
                 self.run_migration(directory=directory)
         self.assertEqual(self.relations(), [])
-        self.assertEqual(self.run_migration(), MigrationStatus(2, ()))
+        self.assertEqual(self.run_migration(), MigrationStatus(3, ()))
 
     def test_failed_incremental_upgrade_preserves_existing_version(self):
         self.run_migration()
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)
             shutil.copy(MIGRATIONS_DIR / "002_timestamps_and_indexes.sql", directory)
-            upgrade = directory / "003_add_table.sql"
+            shutil.copy(MIGRATIONS_DIR / "003_auth_sessions.sql", directory)
+            upgrade = directory / "004_add_table.sql"
             upgrade.write_text("CREATE TABLE sample (id integer); SELECT 1 / 0;")
             with self.assertRaises(errors.DivisionByZero):
                 self.run_migration(directory=directory)
-            self.assertEqual(self.run_migration(check=True, directory=directory), MigrationStatus(2, (3,)))
+            self.assertEqual(self.run_migration(check=True, directory=directory), MigrationStatus(3, (4,)))
             self.assertNotIn(("sample",), self.relations())
             upgrade.write_text("CREATE TABLE sample (id integer);")
-            self.assertEqual(self.run_migration(directory=directory), MigrationStatus(3, ()))
-            self.assertEqual(self.run_migration(directory=directory), MigrationStatus(3, ()))
+            self.assertEqual(self.run_migration(directory=directory), MigrationStatus(4, ()))
+            self.assertEqual(self.run_migration(directory=directory), MigrationStatus(4, ()))
         self.assertIn(("sample",), self.relations())
         self.assertEqual(
             self.db.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall(),
-            [(1,), (2,), (3,)],
+            [(1,), (2,), (3,), (4,)],
         )
+
+    def test_authentication_upgrade_preserves_version_two_accounts_and_games(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            shutil.copy(MIGRATIONS_DIR / "002_timestamps_and_indexes.sql", directory)
+            self.assertEqual(self.run_migration(directory=directory), MigrationStatus(2, ()))
+        user = self.db.execute("""
+            INSERT INTO users (email, password_hash, display_name)
+            VALUES ('before@example.com', 'existing-hash', 'Existing')
+            RETURNING id, email, password_hash, display_name, created_at
+        """).fetchone()
+        game = self.db.execute("""
+            INSERT INTO games (user_id, title) VALUES (%s, 'Existing game') RETURNING *
+        """, (user[0],)).fetchone()
+
+        self.assertEqual(self.run_migration(check=True), MigrationStatus(2, (3,)))
+        self.assertEqual(self.run_migration(), MigrationStatus(3, ()))
+        self.assertEqual(self.db.execute("SELECT id, email, password_hash, display_name, created_at FROM users").fetchall(), [user])
+        self.assertEqual(self.db.execute("SELECT * FROM games").fetchall(), [game])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM auth_sessions").fetchone(), (0,))

@@ -16,14 +16,17 @@ class MigrationTargetTests(unittest.TestCase):
             self.enterContext(capture)
         self.enterContext(patch.dict("os.environ", {}, clear=True))
         self.enterContext(patch("app.migrate.get_database_settings", return_value=self.settings))
-        self.resolve = self.enterContext(patch("app.migrate.socket.getaddrinfo"))
+        self.resolve = self.enterContext(patch("app.db.socket.getaddrinfo"))
         self.resolve.return_value = [
             (None, None, None, "", ("2001:db8::1", 5544, 0, 0)),
             (None, None, None, "", ("192.0.2.1", 5544)),
         ]
-        self.connect = self.enterContext(patch("app.migrate.psycopg.connect"))
-        self.connection = self.connect.return_value.__enter__.return_value
+        self.connect = self.enterContext(patch("app.db.psycopg.connect"))
+        self.connection = self.connect.return_value
+        self.connection.__enter__.return_value = self.connection
         self.connection.info.hostaddr = "192.0.2.1"
+        self.connection.info.port = 5544
+        self.connection.info.dbname = "chronicle_test"
         self.migrate = self.enterContext(patch("app.migrate.migrate", return_value=MigrationStatus(2, ())))
 
     def test_implicit_endpoint_overrides_are_rejected_before_connecting(self):
