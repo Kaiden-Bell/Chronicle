@@ -188,12 +188,12 @@ these backend entry points:
 | `searchCatalog` | Keep the client-side static catalog. |
 | `resetDemoData` | Mock-only. The seed is an explicit, non-resetting command. |
 
-The service functions are callable from future resource routes. Reuse the
-auth request's verified connection and transaction, resolve `user_id` from
-its session, and translate resource exceptions at the HTTP boundary. The
-resource API routes and frontend adapter are still pending. Timeline
-filtering and progress/recap derivation can continue to use the existing
-client helpers with persisted data.
+The [resource API](api.md) exposes these functions. It reuses the auth
+request's verified connection and transaction, resolves `user_id` from the
+session, and translates resource exceptions at the HTTP boundary. The
+frontend adapter can use relative `/api` requests. Timeline filtering and
+progress/recap derivation can use the existing client helpers with
+persisted data.
 
 ## Demo seed
 

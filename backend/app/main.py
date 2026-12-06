@@ -6,9 +6,23 @@ from fastapi.responses import JSONResponse
 from .auth import router as auth_router
 from .config import get_database_settings
 from .db import check_database
+from .resource_api import router as resource_router
+from .resources import DuplicateGameTitle, ResourceNotFound, ResourceValidationError
 
 app = FastAPI(title="Chronicle")
 app.include_router(auth_router)
+app.include_router(resource_router)
+
+
+@app.exception_handler(ResourceNotFound)
+@app.exception_handler(DuplicateGameTitle)
+@app.exception_handler(ResourceValidationError)
+async def resource_error(
+    _request: Request, error: ResourceNotFound | DuplicateGameTitle | ResourceValidationError
+) -> JSONResponse:
+    status = {ResourceNotFound: 404, DuplicateGameTitle: 409, ResourceValidationError: 422}
+    detail = "A game with that title is already in your library." if isinstance(error, DuplicateGameTitle) else str(error)
+    return JSONResponse({"detail": detail}, status_code=status[type(error)], headers={"Cache-Control": "no-store"})
 
 
 @app.exception_handler(RequestValidationError)
