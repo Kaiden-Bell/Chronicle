@@ -42,7 +42,7 @@ class MigrationTests(DatabaseSchemaTestCase):
         settings = local_test_settings()
         output = io.StringIO()
         with (
-            patch.dict(os.environ, {"PGHOSTADDR": "", "PGSERVICE": ""}),
+            patch.dict(os.environ, {k: v for k, v in os.environ.items() if k not in {"PGHOSTADDR", "PGSERVICE"}}, clear=True),
             patch("app.migrate.get_database_settings", return_value=settings),
             redirect_stdout(output),
         ):
