@@ -2,11 +2,10 @@ import os
 import unittest
 import uuid
 
-import psycopg
 from psycopg import errors, sql
 
-from app.config import get_database_settings
-from app.migrate import apply_schema
+from app.migrate import MigrationStatus, migrate
+from db_test_support import TEST_DATABASE, DatabaseSchemaTestCase
 
 PLAYTHROUGH_TABLES = (
     "playthroughs",
@@ -20,28 +19,12 @@ PLAYTHROUGH_TABLES = (
 
 
 @unittest.skipUnless(os.environ.get("CHRONICLE_RUN_DB_TESTS") == "1", "requires chronicle_test access")
-class SchemaTests(unittest.TestCase):
+class SchemaTests(DatabaseSchemaTestCase):
     """Runs the migrations in a throwaway schema of chronicle_test, never in public."""
 
     def setUp(self):
-        settings = get_database_settings(database="chronicle_test")
-        self.db = psycopg.connect(
-            host=settings.host,
-            port=settings.port,
-            dbname=settings.name,
-            user=settings.user,
-            password=settings.password,
-            connect_timeout=3,
-            autocommit=True,
-        )
-        self.addCleanup(self.db.close)
-
-        schema = sql.Identifier(f"test_{uuid.uuid4().hex}")
-        self.db.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
-        self.addCleanup(self.db.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
-        self.db.execute(sql.SQL("SET search_path TO {}").format(schema))
-
-        self.created = apply_schema(self.db)
+        super().setUp()
+        self.initial_status = migrate(self.db, database=TEST_DATABASE, schema=self.schema)
 
     # ---------- helpers ----------
 
@@ -90,8 +73,9 @@ class SchemaTests(unittest.TestCase):
     # ---------- applying the schema ----------
 
     def test_schema_applies_once(self):
-        self.assertTrue(self.created)
-        self.assertFalse(apply_schema(self.db))
+        self.assertEqual(self.initial_status, MigrationStatus(2, ()))
+        self.assertEqual(migrate(self.db, database=TEST_DATABASE, schema=self.schema), self.initial_status)
+        self.assertEqual(self.db.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall(), [(1,), (2,)])
 
     # ---------- defaults ----------
 
@@ -243,6 +227,133 @@ class SchemaTests(unittest.TestCase):
             with self.subTest(table):
                 self.assertEqual(self.count(table), 1)
 
+
+
+    def assert_playthrough_touched(self, playthrough, query, params=()):
+        previous = self.one("SELECT updated_at FROM playthroughs WHERE id = %s", (playthrough,))
+        result = self.db.execute(query, params)
+        updated = self.one("SELECT updated_at FROM playthroughs WHERE id = %s", (playthrough,))
+        self.assertGreater(updated, previous)
+        return result
+
+    def test_editing_playthrough_details_changes_its_timestamp(self):
+        game = self.game(self.user())
+        playthrough = self.playthrough(game)
+        unrelated = self.playthrough(game, "Unrelated")
+        before = self.one("SELECT updated_at FROM playthroughs WHERE id = %s", (unrelated,))
+        created = self.one("SELECT created_at FROM playthroughs WHERE id = %s", (playthrough,))
+
+        self.assert_playthrough_touched(
+            playthrough, "UPDATE playthroughs SET name = 'Edited' WHERE id = %s", (playthrough,)
+        )
+
+        self.assertEqual(self.one("SELECT updated_at FROM playthroughs WHERE id = %s", (unrelated,)), before)
+        self.assertEqual(self.one("SELECT created_at FROM playthroughs WHERE id = %s", (playthrough,)), created)
+
+    def test_event_edits_change_only_the_write_timestamp_unless_date_is_explicit(self):
+        playthrough = self.playthrough(self.game(self.user()))
+        event_id, created, logged, previous = self.db.execute("""
+            INSERT INTO journal_events (playthrough_id, title, type, day, created_at, logged_at)
+            VALUES (%s, 'Started', 'story', 1, '2000-01-01T00:00:00Z', '1999-12-31T00:00:00Z')
+            RETURNING id, created_at, logged_at, updated_at
+        """, (playthrough,)).fetchone()
+
+        result = self.assert_playthrough_touched(playthrough, """
+            UPDATE journal_events SET title = 'Edited' WHERE id = %s
+            RETURNING created_at, logged_at, updated_at
+        """, (event_id,))
+        new_created, new_logged, updated = result.fetchone()
+        self.assertGreater(updated, previous)
+        self.assertEqual((new_created, new_logged), (created, logged))
+
+        result = self.assert_playthrough_touched(playthrough, """
+            UPDATE journal_events SET logged_at = '1999-07-02T00:00:00Z' WHERE id = %s
+            RETURNING created_at, logged_at, updated_at
+        """, (event_id,))
+        new_created, new_logged, previous = result.fetchone()
+        self.assertEqual(new_created, created)
+        self.assertNotEqual(new_logged, logged)
+        self.assertGreater(previous, updated)
+
+    def test_child_inserts_edits_and_deletes_touch_the_owning_playthrough(self):
+        game = self.game(self.user())
+        playthrough = self.playthrough(game)
+        unrelated = self.playthrough(game, "Unrelated")
+        before = self.one("SELECT updated_at FROM playthroughs WHERE id = %s", (unrelated,))
+        cases = {
+            "journal_events": (
+                "INSERT INTO journal_events (playthrough_id, title, type, day) VALUES (%s, 'Start', 'story', 1)",
+                "UPDATE journal_events SET title = 'Played' WHERE playthrough_id = %s",
+            ),
+            "objectives": (
+                "INSERT INTO objectives (playthrough_id, title) VALUES (%s, 'Start')",
+                "UPDATE objectives SET title = 'Goal' WHERE playthrough_id = %s",
+            ),
+            "playthrough_trackers": (
+                "INSERT INTO playthrough_trackers (playthrough_id, tracker) VALUES (%s, 'journal')",
+                "UPDATE playthrough_trackers SET tracker = 'collections' WHERE playthrough_id = %s",
+            ),
+            "session_notes": (
+                "INSERT INTO session_notes (playthrough_id, text, day) VALUES (%s, 'Start', 1)",
+                "UPDATE session_notes SET text = 'Edited' WHERE playthrough_id = %s",
+            ),
+            "checklists": (
+                "INSERT INTO checklists (playthrough_id, name) VALUES (%s, 'Start')",
+                "UPDATE checklists SET name = 'Edited' WHERE playthrough_id = %s",
+            ),
+        }
+        with self.db.transaction():
+            for table, (insert, edit) in cases.items():
+                delete = sql.SQL("DELETE FROM {} WHERE playthrough_id = %s").format(sql.Identifier(table))
+                for query in (insert, edit, delete):
+                    with self.subTest(table=table, query=query):
+                        self.assert_playthrough_touched(playthrough, query, (playthrough,))
+        self.assertEqual(self.one("SELECT updated_at FROM playthroughs WHERE id = %s", (unrelated,)), before)
+
+    def test_checklist_item_writes_and_checklist_cascade_touch_playthrough(self):
+        playthrough = self.playthrough(self.game(self.user()))
+        checklist = self.one(
+            "INSERT INTO checklists (playthrough_id, name) VALUES (%s, 'Tasks') RETURNING id", (playthrough,)
+        )
+        insert = "INSERT INTO checklist_items (checklist_id, name) VALUES (%s, 'First') RETURNING id"
+        item = self.assert_playthrough_touched(playthrough, insert, (checklist,)).fetchone()[0]
+        self.assert_playthrough_touched(
+            playthrough, "UPDATE checklist_items SET collected = true WHERE id = %s", (item,)
+        )
+        self.assert_playthrough_touched(playthrough, "DELETE FROM checklist_items WHERE id = %s", (item,))
+        self.assert_playthrough_touched(playthrough, insert, (checklist,))
+        self.assert_playthrough_touched(playthrough, "DELETE FROM checklists WHERE id = %s", (checklist,))
+        self.assertEqual(self.count("checklist_items"), 0)
+
+    def test_deleting_a_playthrough_removes_descendants_without_touching_another(self):
+        game = self.game(self.user())
+        deleted = self.full_playthrough(game)
+        kept = self.full_playthrough(game)
+        before = self.one("SELECT updated_at FROM playthroughs WHERE id = %s", (kept,))
+
+        self.db.execute("DELETE FROM playthroughs WHERE id = %s", (deleted,))
+
+        for table in PLAYTHROUGH_TABLES:
+            with self.subTest(table=table):
+                self.assertEqual(self.count(table), 1)
+        self.assertEqual(self.one("SELECT updated_at FROM playthroughs WHERE id = %s", (kept,)), before)
+
+    def test_index_keys_match_the_queries_and_ownership_joins(self):
+        definitions = dict(self.db.execute("""
+            SELECT indexname, indexdef FROM pg_catalog.pg_indexes WHERE schemaname = %s
+        """, (self.schema,)).fetchall())
+        expected = {
+            "games_user_id_title_key": "(user_id, lower(title))",
+            "playthroughs_game_id_idx": "(game_id)",
+            "journal_events_timeline_idx": "(playthrough_id, day DESC, logged_at DESC, id DESC)",
+            "objectives_playthrough_created_idx": "(playthrough_id, created_at)",
+            "session_notes_playthrough_created_idx": "(playthrough_id, created_at DESC)",
+            "checklists_playthrough_created_idx": "(playthrough_id, created_at)",
+            "checklist_items_checklist_created_idx": "(checklist_id, created_at)",
+        }
+        for index, keys in expected.items():
+            with self.subTest(index=index):
+                self.assertTrue(definitions[index].endswith(keys), definitions[index])
 
 if __name__ == "__main__":
     unittest.main()
