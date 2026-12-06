@@ -13,6 +13,7 @@ from app.config import get_auth_settings
 from app.db import connect_database
 from app.main import app
 from app.migrate import migrate
+from app.seed import DEMO_EMAIL, seed_demo
 from db_test_support import TEST_DATABASE, DatabaseSchemaTestCase, local_test_settings
 
 ORIGIN = "http://localhost:8000"
@@ -75,6 +76,13 @@ class AuthTests(DatabaseSchemaTestCase):
         if client is None:
             client = self.client
         return client.post(f"{API}/sign-in", json={"email": email, "password": password})
+
+    def test_demo_account_can_sign_in_with_seed_password(self):
+        self.assertTrue(seed_demo(self.db, database=TEST_DATABASE, schema=self.schema, password=TEST_PASSWORD))
+        response = self.sign_in(DEMO_EMAIL)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["email"], DEMO_EMAIL)
+        self.assertEqual(self.client.get(f"{API}/session").json(), response.json())
 
     def replay(self, token):
         return self.client.get(f"{API}/session", headers={"Cookie": f"{SESSION_COOKIE}={token}"})
