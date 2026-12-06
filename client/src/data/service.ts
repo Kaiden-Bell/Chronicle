@@ -20,9 +20,9 @@ import type {
 /**
  * Everything the UI needs from a backend.
  *
- * The app talks only to this interface (via `src/data/index.ts`). Today it is
- * implemented by `mockService.ts` (localStorage); a real API client or
- * Supabase/Firebase adapter just needs to implement the same methods.
+ * The app talks only to this interface (via `src/data/index.ts`). It has two
+ * implementations: `apiService.ts` (the Chronicle REST API) and
+ * `mockService.ts` (localStorage, for working without a backend).
  *
  * All methods are scoped to the signed-in user and throw `ServiceError`
  * with a user-presentable message on failure.
@@ -143,5 +143,24 @@ export class ServiceError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'ServiceError'
+  }
+}
+
+/** The session is missing or has expired: the user has to sign in again. */
+export class SessionExpiredError extends ServiceError {
+  constructor(message = 'You are signed out. Please sign in again.') {
+    super(message)
+    this.name = 'SessionExpiredError'
+  }
+}
+
+/**
+ * The server could not be reached or failed (network error, 5xx). Deliberately
+ * not a `ServiceError`: trying again may work, so queries retry it.
+ */
+export class TransientError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'TransientError'
   }
 }

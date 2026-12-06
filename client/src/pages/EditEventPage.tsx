@@ -82,13 +82,16 @@ function EditForm({ ev, pt, backTo }: { ev: JournalEvent; pt: PlaythroughDetail;
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSaved(false)
+    // Rebuilding an unchanged timestamp through Date can lose precision, so
+    // loggedAt is only sent when the date was actually changed.
+    const dateChanged = date !== '' && date !== toDateInput(ev.loggedAt)
     const patch = {
       title,
       details,
       type,
       importance,
       day: Number(day),
-      loggedAt: date ? fromDateInput(date, ev.loggedAt) : ev.loggedAt,
+      ...(dateChanged && { loggedAt: fromDateInput(date, ev.loggedAt) }),
     }
     const ok = await update.mutateAsync({ id: ev.id, patch }).catch(() => null)
     if (ok) setSaved(true)

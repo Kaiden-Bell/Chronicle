@@ -38,12 +38,12 @@ describe('mockService', () => {
 
   it('rejects unknown sign-ins and duplicate registrations', async () => {
     await expect(svc.signIn({ email: 'nobody@x.io', password: 'secret' })).rejects.toThrow(/No account/)
-    await expect(svc.register({ email: DEMO_EMAIL, password: 'secret1', displayName: 'A' })).rejects.toThrow(/already exists/)
-    await expect(svc.register({ email: 'new@x.io', password: '123', displayName: 'A' })).rejects.toThrow(/6 characters/)
+    await expect(svc.register({ email: DEMO_EMAIL, password: 'a long enough password', displayName: 'A' })).rejects.toThrow(/already exists/)
+    await expect(svc.register({ email: 'new@x.io', password: '123', displayName: 'A' })).rejects.toThrow(/15 characters/)
   })
 
   it('isolates data between users and persists across instances', async () => {
-    const user = await svc.register({ email: 'New@X.io', password: 'secret1', displayName: 'Ada' })
+    const user = await svc.register({ email: 'New@X.io', password: 'a long enough password', displayName: 'Ada' })
     expect(user.email).toBe('new@x.io')
     expect(await svc.listGames()).toEqual([])
 
@@ -57,7 +57,7 @@ describe('mockService', () => {
   })
 
   it('runs a full playthrough round-trip and cascades deletes', async () => {
-    await svc.register({ email: 'a@b.co', password: 'secret1', displayName: 'Ada' })
+    await svc.register({ email: 'a@b.co', password: 'a long enough password', displayName: 'Ada' })
     const game = await svc.createGame({ title: 'Valheim' })
     const pt = await svc.createPlaythrough({
       gameId: game.id,
@@ -102,13 +102,13 @@ describe('mockService', () => {
     await svc.signIn({ email: DEMO_EMAIL, password: 'x' })
     const demoPt = (await svc.listPlaythroughSummaries())[0]
     await svc.signOut()
-    await svc.register({ email: 'c@d.co', password: 'secret1', displayName: 'Cy' })
+    await svc.register({ email: 'c@d.co', password: 'a long enough password', displayName: 'Cy' })
     await expect(svc.getPlaythrough(demoPt.id)).rejects.toThrow(/not found/)
     await expect(svc.createEvent({ playthroughId: demoPt.id, title: 'x', type: 'story' })).rejects.toThrow(/not found/)
   })
 
   it('resets demo data for the signed-in user only', async () => {
-    await svc.register({ email: 'e@f.co', password: 'secret1', displayName: 'Ed' })
+    await svc.register({ email: 'e@f.co', password: 'a long enough password', displayName: 'Ed' })
     await svc.resetDemoData('demo')
     expect(await svc.listPlaythroughSummaries()).toHaveLength(4)
     await svc.resetDemoData('empty')

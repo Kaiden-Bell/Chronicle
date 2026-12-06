@@ -24,3 +24,9 @@ export const CATALOG: CatalogGame[] = [
   { title: 'Subnautica' },
   { title: 'Minecraft' },
 ]
+
+/** Case-insensitive title match against the static catalog. */
+export function searchStaticCatalog(query: string): CatalogGame[] {
+  const q = query.trim().toLowerCase()
+  return CATALOG.filter((g) => g.title.toLowerCase().includes(q))
+}

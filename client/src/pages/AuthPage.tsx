@@ -5,7 +5,7 @@ import { Brand } from '../components/layout/Brand'
 import { Button } from '../components/ui/Button'
 import { Field, Input } from '../components/ui/Field'
 import { ErrorNote } from '../components/ui/bits'
-import { DEMO_EMAIL } from '../data/mockService'
+import { DEMO_EMAIL, dataSource } from '../data'
 
 /** Sign in (Fig 2) and its register variant. */
 export function AuthPage({ mode }: { mode: 'signin' | 'register' }) {
@@ -68,7 +68,7 @@ export function AuthPage({ mode }: { mode: 'signin' | 'register' }) {
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={isSignIn ? 'Enter your password' : 'At least 6 characters'}
+                  placeholder={isSignIn ? 'Enter your password' : 'At least 15 characters'}
                   autoComplete={isSignIn ? 'current-password' : 'new-password'}
                   required
                 />
@@ -79,7 +79,11 @@ export function AuthPage({ mode }: { mode: 'signin' | 'register' }) {
                 <button type="button" onClick={() => setShowReset((v) => !v)} className="text-xs text-ink-soft underline underline-offset-2 hover:text-ink">
                   Forgot password?
                 </button>
-                {showReset && <p className="mt-2 text-left text-xs text-muted">Password resets arrive with the real backend. For now, any password works.</p>}
+                {showReset && (
+                  <p className="mt-2 text-left text-xs text-muted">
+                    {dataSource === 'mock' ? 'Password resets arrive with the real backend. For now, any password works.' : 'Password reset is coming soon.'}
+                  </p>
+                )}
               </div>
             )}
 
@@ -100,7 +104,7 @@ export function AuthPage({ mode }: { mode: 'signin' | 'register' }) {
             </Link>
           </div>
 
-          {isSignIn && (
+          {isSignIn && dataSource === 'mock' && (
             <p className="mt-8 text-center text-xs text-muted">
               Demo account:{' '}
               <button type="button" className="text-gold-bright underline underline-offset-2" onClick={() => { setEmail(DEMO_EMAIL); setPassword('demo') }}>

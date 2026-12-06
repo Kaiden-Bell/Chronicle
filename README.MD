@@ -178,7 +178,15 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-Sign in with the demo account **demo@chronicle.app** (any password) to see sample data, or create a new account to start empty.
+By default the client talks to the backend: start the API first (see above) with `CHRONICLE_APP_ORIGIN=http://localhost:5173` in `backend/.env`, then open exactly `http://localhost:5173`. The dev server forwards `/api/*` to `http://127.0.0.1:8000`, so the session cookie works without any CORS setup. Accounts need a password of at least 15 characters. To get the demo account, run the [demo seed](docs/resources.md#demo-seed) against `chronicle_dev` and sign in as **demo@chronicle.app** with the password you chose.
+
+To work on the UI without a backend, use the mock data layer, which keeps everything in the browser's localStorage:
+
+```bash
+VITE_DATA_SOURCE=mock npm run dev
+```
+
+In mock mode, sign in with the demo account **demo@chronicle.app** (any password) to see sample data, or create a new account to start empty. To change the proxy target or make mock mode stick, copy `client/.env.example` to `client/.env.local`.
 
 | Command | What it does |
 |---|---|
@@ -198,8 +206,11 @@ client/src/
   types/domain.ts       Domain model: one interface per future DB table
   data/
     service.ts          ChronicleService: everything the UI needs from a backend
-    mockService.ts      Current implementation (localStorage, no real auth)
-    index.ts            Picks the active service; swap the backend here
+    apiService.ts       Implementation against the REST API (default)
+    apiRoutes.ts        Every API path the client calls
+    http.ts             fetch wrapper: session cookie, error mapping
+    mockService.ts      localStorage implementation (VITE_DATA_SOURCE=mock)
+    index.ts            Picks the active service from VITE_DATA_SOURCE
     seed.ts             Demo data matching the mockups
     templates.ts        Tracking templates and tracker definitions
     catalog.ts          Static game catalog (stand-in for an external games API)
@@ -237,18 +248,12 @@ The sidebar's Timeline / Collections / Objectives links go to `/current/<section
 
 ## Connecting a real backend
 
-The UI never touches storage directly. To move to a real backend:
+The UI never touches storage directly. It goes through `ChronicleService` (`client/src/data/service.ts`), which `apiService.ts` implements against the REST API. The API contract, with routes, JSON shapes, errors and the cookie session, is in [`docs/api.md`](docs/api.md). The API already uses the frontend's camelCase shapes, so `apiService.ts` passes requests and responses through; if a path changes, only `apiRoutes.ts` changes. No pages need to change.
 
-1. Implement `ChronicleService` from `client/src/data/service.ts`, for example `apiService.ts` using `fetch` against a REST API, or a Supabase adapter.
-2. Export it from `client/src/data/index.ts` instead of the mock.
-3. Use `client/src/types/domain.ts` as the starting point for the DB schema. Each interface is one table, and the foreign keys are the `...Id` fields.
-
-Things the mock fakes that the backend must provide:
-- **Auth.** Passwords are not checked or stored. The real backend needs proper sign-up/sign-in and password reset (the "Forgot password?" link is a placeholder).
-- **Authorization.** Every call must be scoped to the signed-in user. `mockService.test.ts` describes the expected behavior.
-- **Game catalog search.** `searchCatalog` could call an external API such as IGDB or RAWG.
-- **Cover uploads.** Covers are currently stored as data URLs. Move them to object storage and keep only the URL.
-- **`listPlaythroughSummaries`.** One joined query: playthrough + game + last 3 events + objective counts.
+Still to come from the backend:
+- **Password reset.** The "Forgot password?" link is a placeholder (A3, B2).
+- **Game catalog search.** `searchCatalog` searches a built-in list (`catalog.ts`); an external API such as IGDB or RAWG is A16.
+- **Cover uploads.** Covers are sent as `data:` URLs in `games.cover_url`. Moving them to object storage is A14.
 
 ## Cover art
 
