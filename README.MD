@@ -141,6 +141,9 @@ See the [authentication API contract](docs/auth.md) for endpoint payloads,
 cookie settings and frontend proxy instructions. The opt-in suite below tests
 authentication in isolated schemas inside local `chronicle_test`.
 
+The [resource API guide](docs/api.md) maps the HTTP routes to
+`ChronicleService` and includes a complete Swagger walkthrough.
+
 ### Run the tests
 
 Run the unit tests from `backend/`:

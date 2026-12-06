@@ -2,14 +2,20 @@
 from dataclasses import replace
 from ipaddress import ip_address
 from unittest import TestCase
+from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
 from psycopg import sql
+from fastapi.testclient import TestClient
 
 from app.config import DatabaseSettings, get_database_settings
+from app.db import connect_database
+from app.main import app
+from app.migrate import migrate
 
 TEST_DATABASE = "chronicle_test"
+ORIGIN = "http://localhost:8000"
 
 
 def local_test_settings() -> DatabaseSettings:
@@ -62,3 +68,27 @@ class DatabaseSchemaTestCase(TestCase):
         self.db.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
         self.addCleanup(self.db.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
         return name
+
+
+class DatabaseHTTPTestCase(DatabaseSchemaTestCase):
+    def setUp(self):
+        super().setUp()
+        migrate(self.db, database=TEST_DATABASE, schema=self.schema)
+
+        def connect_fixture(settings):
+            connection = connect_database(settings, autocommit=True)
+            try:
+                connection.execute(sql.SQL("SET search_path TO {}, pg_temp").format(sql.Identifier(self.schema)))
+                connection.autocommit = False
+            except Exception:
+                connection.close()
+                raise
+            return connection
+
+        self.enterContext(patch("app.auth.get_database_settings", return_value=local_test_settings()))
+        self.enterContext(patch("app.config.environment_values", return_value={"CHRONICLE_APP_ORIGIN": ORIGIN}))
+        self.enterContext(patch("app.auth.connect_database", side_effect=connect_fixture))
+        self.client = self.browser()
+
+    def browser(self, origin=ORIGIN):
+        return self.enterContext(TestClient(app, base_url=origin, headers={"Origin": origin}))

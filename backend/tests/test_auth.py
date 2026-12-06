@@ -6,17 +6,13 @@ from uuid import UUID
 
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
-from psycopg import sql
 
 from app.auth import SESSION_COOKIE
 from app.config import get_auth_settings
-from app.db import connect_database
 from app.main import app
-from app.migrate import migrate
 from app.seed import DEMO_EMAIL, seed_demo
-from db_test_support import TEST_DATABASE, DatabaseSchemaTestCase, local_test_settings
+from db_test_support import ORIGIN, TEST_DATABASE, DatabaseHTTPTestCase
 
-ORIGIN = "http://localhost:8000"
 API = "/api/auth"
 TEST_PASSWORD = "fixture-password-with-spaces  "
 
@@ -41,30 +37,7 @@ class AuthSettingsTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.environ.get("CHRONICLE_RUN_DB_TESTS") == "1", "requires chronicle_test access")
-class AuthTests(DatabaseSchemaTestCase):
-    def setUp(self):
-        super().setUp()
-        migrate(self.db, database=TEST_DATABASE, schema=self.schema)
-        settings = local_test_settings()
-
-        def connect_fixture(settings):
-            connection = connect_database(settings, autocommit=True)
-            try:
-                connection.execute(sql.SQL("SET search_path TO {}, pg_temp").format(sql.Identifier(self.schema)))
-                connection.autocommit = False
-            except Exception:
-                connection.close()
-                raise
-            return connection
-
-        self.enterContext(patch("app.auth.get_database_settings", return_value=settings))
-        self.enterContext(patch("app.config.environment_values", return_value={"CHRONICLE_APP_ORIGIN": ORIGIN}))
-        self.enterContext(patch("app.auth.connect_database", side_effect=connect_fixture))
-        self.client = self.browser()
-
-    def browser(self, origin=ORIGIN):
-        return self.enterContext(TestClient(app, base_url=origin, headers={"Origin": origin}))
-
+class AuthTests(DatabaseHTTPTestCase):
     def register(self, client=None, **fields):
         if client is None:
             client = self.client

@@ -13,7 +13,7 @@ class DuplicateGameTitle(Exception):
     """The owner already has a game with this title."""
 
 
-class ResourceValidationError(ValueError):
+class ResourceValidationError(Exception):
     """A resource operation cannot use the requested value."""
 
 
