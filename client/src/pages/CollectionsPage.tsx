@@ -7,7 +7,7 @@ import { usePt } from '../components/playthrough/context'
 import { Button } from '../components/ui/Button'
 import { CheckBox } from '../components/ui/CheckBox'
 import { Input } from '../components/ui/Field'
-import { EmptyState, ErrorNote, Loading, ProgressBar, Tag } from '../components/ui/bits'
+import { EmptyState, ErrorNote, Loading, ProgressBar, QueryError, Tag } from '../components/ui/bits'
 import { itemProgress } from '../data/derive'
 import {
   useChecklistItems,
@@ -41,6 +41,8 @@ export function CollectionsPage() {
 
       {lists.isPending || items.isPending ? (
         <Loading />
+      ) : lists.isError || items.isError ? (
+        <QueryError error={lists.error ?? items.error} onRetry={() => Promise.all([lists.refetch(), items.refetch()])} />
       ) : all.length === 0 && !creatingList ? (
         <EmptyState title="No checklists yet" action={<Button variant="gold" onClick={() => setCreatingList(true)}>New checklist</Button>}>
           Track collectibles, gear, locations or anything else you want to tick off.

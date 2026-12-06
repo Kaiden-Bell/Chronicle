@@ -4,7 +4,7 @@ import { useUser } from '../auth/useAuth'
 import { PageHeader } from '../components/layout/PageHeader'
 import { ButtonLink, TextLink } from '../components/ui/Button'
 import { CoverImage } from '../components/ui/CoverImage'
-import { EmptyState, Loading, ProgressBar, SectionTitle } from '../components/ui/bits'
+import { EmptyState, Loading, ProgressBar, QueryError, SectionTitle } from '../components/ui/bits'
 import { progress } from '../data/derive'
 import { useSummaries } from '../hooks/queries'
 import { relativeTime } from '../lib/time'
@@ -20,7 +20,7 @@ const QUICK_ACTIONS = [
 /** Home dashboard (Fig 3). */
 export function HomePage() {
   const user = useUser()
-  const { data, isPending } = useSummaries()
+  const { data, isPending, error, refetch } = useSummaries()
   const current = data?.[0]
   const recent = data?.slice(1, 4) ?? []
 
@@ -34,6 +34,8 @@ export function HomePage() {
 
       {isPending ? (
         <Loading />
+      ) : error ? (
+        <QueryError error={error} onRetry={refetch} />
       ) : !current ? (
         <EmptyState
           title="Begin your first chronicle"

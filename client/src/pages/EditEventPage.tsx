@@ -6,7 +6,7 @@ import { IMPORTANCE, availableEventTypes, eventMeta } from '../components/playth
 import { Button, ButtonLink } from '../components/ui/Button'
 import { CoverImage } from '../components/ui/CoverImage'
 import { Field, Input, Select, Textarea } from '../components/ui/Field'
-import { EmptyState, ErrorNote, Loading } from '../components/ui/bits'
+import { EmptyState, ErrorNote, Loading, QueryError } from '../components/ui/bits'
 import { useDeleteEvent, useEvents, useUpdateEvent } from '../hooks/queries'
 import { fromDateInput, relativeTime, toDateInput } from '../lib/time'
 import type { EventType, Importance, JournalEvent, PlaythroughDetail } from '../types/domain'
@@ -24,6 +24,7 @@ export function EditEventPage() {
     : { to: `/p/${pt.id}/journal`, label: `${pt.game.title} · Journey Timeline` }
 
   if (events.isPending) return <Loading />
+  if (events.isError) return <QueryError error={events.error} onRetry={events.refetch} />
   const all = events.data ?? []
   const index = all.findIndex((e) => e.id === eventId)
   const ev = all[index]

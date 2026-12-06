@@ -7,7 +7,7 @@ import { usePt } from '../components/playthrough/context'
 import { Button } from '../components/ui/Button'
 import { CheckBox } from '../components/ui/CheckBox'
 import { Field, Input, Select, Textarea } from '../components/ui/Field'
-import { ErrorNote, Loading, ProgressBar, Tag } from '../components/ui/bits'
+import { ErrorNote, Loading, ProgressBar, QueryError, Tag } from '../components/ui/bits'
 import { completedObjectives, objectiveProgress, openObjectives } from '../data/derive'
 import { useCreateObjective, useDeleteObjective, useObjectives, useUpdateObjective } from '../hooks/queries'
 import { cn } from '../lib/cn'
@@ -67,6 +67,8 @@ export function ObjectivesPage() {
 
           {objectives.isPending ? (
             <Loading />
+          ) : objectives.isError ? (
+            <QueryError error={objectives.error} onRetry={objectives.refetch} />
           ) : open.length === 0 ? (
             <p className="panel px-5 py-8 text-center text-sm text-muted">Nothing in progress. Add an objective to keep track of what’s next.</p>
           ) : (

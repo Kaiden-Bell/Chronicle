@@ -1,7 +1,7 @@
 import { Navigate, useLocation, useParams } from 'react-router'
 import { PageHeader } from '../components/layout/PageHeader'
 import { ButtonLink } from '../components/ui/Button'
-import { EmptyState, Loading } from '../components/ui/bits'
+import { EmptyState, Loading, QueryError } from '../components/ui/bits'
 import { useSummaries } from '../hooks/queries'
 
 const SECTIONS: Record<string, string> = {
@@ -18,10 +18,11 @@ const SECTIONS: Record<string, string> = {
 export function CurrentRedirect() {
   const { section = '' } = useParams()
   const { search } = useLocation()
-  const { data, isPending } = useSummaries()
+  const { data, isPending, error, refetch } = useSummaries()
 
   if (!(section in SECTIONS)) return <Navigate to="/" replace />
   if (isPending) return <Loading />
+  if (error) return <QueryError error={error} onRetry={refetch} />
 
   const current = data?.[0]
   if (current) return <Navigate to={`/p/${current.id}/${section}${search}`} replace />

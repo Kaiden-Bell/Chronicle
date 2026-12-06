@@ -4,6 +4,9 @@ import type { User } from '../types/domain'
 export interface AuthState {
   user: User | null
   loading: boolean
+  /** The session check itself failed (server unreachable), so we don't know who is signed in. */
+  sessionError: unknown
+  retrySession(): Promise<unknown>
   signIn(input: { email: string; password: string }): Promise<User>
   register(input: { email: string; password: string; displayName: string }): Promise<User>
   signOut(): Promise<void>

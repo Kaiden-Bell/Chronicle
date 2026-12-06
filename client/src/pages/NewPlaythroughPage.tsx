@@ -6,7 +6,7 @@ import { Button } from '../components/ui/Button'
 import { CheckBox } from '../components/ui/CheckBox'
 import { CoverImage } from '../components/ui/CoverImage'
 import { Field, Input, Select, Textarea } from '../components/ui/Field'
-import { ErrorNote, Loading } from '../components/ui/bits'
+import { ErrorNote, Loading, QueryError } from '../components/ui/bits'
 import { TEMPLATES, TRACKERS, getTemplate } from '../data/templates'
 import { useCreatePlaythrough, useGames } from '../hooks/queries'
 import type { TemplateId, TrackerKind } from '../types/domain'
@@ -29,6 +29,7 @@ export function NewPlaythroughPage() {
   const [error, setError] = useState<string | null>(null)
 
   if (games.isPending) return <Loading />
+  if (games.isError) return <QueryError error={games.error} onRetry={games.refetch} />
 
   const pickTemplate = (id: TemplateId) => {
     setTemplateId(id)

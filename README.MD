@@ -8,6 +8,8 @@ CS 420 · Team 2 · University of Nevada, Reno. The design doc is in [`docs/CS42
 
 Use Python 3.13 and a running PostgreSQL 17 instance.
 
+The commands below are for PowerShell. On Linux or macOS, use `.venv/bin/python` wherever they say `.\.venv\Scripts\python.exe`, `cp` for `Copy-Item`, and `export NAME=value` for `$env:NAME = 'value'`.
+
 ### Set up PostgreSQL
 
 If you already have access to the Chronicle databases locally or on a shared

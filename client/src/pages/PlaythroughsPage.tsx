@@ -5,7 +5,7 @@ import { PageHeader } from '../components/layout/PageHeader'
 import { Button, ButtonLink, TextLink } from '../components/ui/Button'
 import { CoverImage } from '../components/ui/CoverImage'
 import { Input } from '../components/ui/Field'
-import { EmptyState, ErrorNote, Loading, ProgressBar } from '../components/ui/bits'
+import { EmptyState, ErrorNote, Loading, ProgressBar, QueryError } from '../components/ui/bits'
 import { progress } from '../data/derive'
 import { useDeletePlaythrough, useSummaries } from '../hooks/queries'
 import { cn } from '../lib/cn'
@@ -14,7 +14,7 @@ import type { PlaythroughSummary } from '../types/domain'
 
 /** Playthrough list + detail panel (Fig 4). */
 export function PlaythroughsPage() {
-  const { data, isPending } = useSummaries()
+  const { data, isPending, error, refetch } = useSummaries()
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState('')
 
@@ -28,6 +28,8 @@ export function PlaythroughsPage() {
 
       {isPending ? (
         <Loading />
+      ) : error ? (
+        <QueryError error={error} onRetry={refetch} />
       ) : !data?.length ? (
         <EmptyState
           title="No playthroughs yet"
