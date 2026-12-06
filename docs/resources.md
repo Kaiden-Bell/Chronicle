@@ -75,6 +75,65 @@ omitted. Empty lists serialize as `[]`.
   dependency's transaction, a savepoint. They preserve the caller's outer
   transaction. PostgreSQL triggers maintain `updatedAt`.
 
+## Journal, objectives and collections
+
+These functions also take `db: psycopg.Connection, user_id: UUID` first. The
+remaining ID arguments are UUIDs. List calls return lists, and delete calls
+return `None`.
+
+| Module | List and retrieve | Create | Update and delete |
+|---|---|---|---|
+| `app.events` | `list_events(playthrough_id) → list[Event]`, `get_event(event_id) → Event` | `create_event(data: NewEvent) → Event` | `update_event(event_id, patch: EventPatch) → Event`, `delete_event(event_id)` |
+| `app.objectives` | `list_objectives(playthrough_id) → list[Objective]`, `get_objective(objective_id) → Objective` | `create_objective(data: NewObjective) → Objective` | `update_objective(objective_id, patch: ObjectivePatch) → Objective`, `delete_objective(objective_id)` |
+| `app.collections` | `list_checklists(playthrough_id) → list[Checklist]`, `get_checklist(checklist_id) → Checklist` | `create_checklist(data: NewChecklist) → Checklist` | `update_checklist(checklist_id, patch: ChecklistPatch) → Checklist`, `delete_checklist(checklist_id)` |
+| `app.collections` | `list_checklist_items(playthrough_id) → list[ChecklistItem]`, `get_checklist_item(item_id) → ChecklistItem` | `create_checklist_item(data: NewChecklistItem) → ChecklistItem` | `update_checklist_item(item_id, patch: ChecklistItemPatch) → ChecklistItem`, `delete_checklist_item(item_id)` |
+
+- **Events** return `id`, `playthroughId`, `title`, optional `details`, `type`,
+  `importance`, `day`, `loggedAt`, `createdAt` and `updatedAt`. Create with
+  `playthroughId`, `title` and `type`; the remaining editable fields are
+  optional. Types are `combat`, `story`, `exploration`, `item`, `objective`
+  and `milestone`. Importance is `low`, `normal` or `high` and defaults to
+  `normal`. Patches support `title`, `details`, `type`, `importance`, `day`
+  and `loggedAt`. Use a timezone-aware timestamp for `loggedAt`; omission
+  on creation uses the write time. Edits preserve `createdAt` and use the
+  trigger for `updatedAt`.
+- **Objectives** return `id`, `playthroughId`, `title`, optional `details`,
+  `priority`, `completed`, optional `completedAt` and `createdAt`. Create
+  with `playthroughId` and `title`, with optional `details` and `priority`
+  (`normal` by default, or `high`). Patches can also set `completed` to a
+  boolean. Completion is derived from `completed_at`. Repeating completion
+  keeps the original timestamp and reopening clears it.
+- **Checklists** return `id`, `playthroughId`, `name` and `createdAt`. Create
+  with `playthroughId` and `name`; patch only `name`. **Items** return
+  `id`, `checklistId`, `name`, optional `location`, `collected` and
+  `createdAt`. Create with `checklistId` and `name`, with optional
+  `location`. Patch `name`, `location` or boolean `collected`. Deleting a
+  checklist cascades to its items. Item listing takes the playthrough ID
+  and includes items across all its checklists.
+
+Titles and names must be nonblank. Optional text clears with blank or
+`null`. Omitted patch fields stay as they are. Lists for an owned, empty
+playthrough return `[]`. Objectives, checklists and items sort by
+`createdAt` ascending, then ID ascending. Child writes take the same
+owned-playthrough lock as Part 1, then scope the write to that playthrough.
+Checklist items follow their checklist to resolve ownership. The existing
+triggers maintain the playthrough timestamp. Trackers affect what the UI
+shows; disabling one leaves existing content accessible.
+
+### Automatic event days
+
+Event days are positive PostgreSQL integers. An explicit day overrides
+automation. The first automatic day is 1. For subsequent events, compare
+the calendar date of the latest existing `loggedAt` with the write date
+in `America/Los_Angeles`. On the same date reuse the highest existing day;
+otherwise add 1 to that maximum. Like the mock, this calculation uses
+the current date even if the new event supplies a backdated `loggedAt`.
+The mock uses the browser's local timezone; the backend uses the fixed
+project timezone so users get consistent results. The parent lock covers
+the calculation and insert. If the next day exceeds the supported integer
+range, map `ResourceValidationError` to `422` and accept an explicit day.
+Timeline reads sort by `day DESC, loggedAt DESC, id DESC`.
+
 ## Local verification
 
 From `backend/`, run the resource suite against isolated schemas in local
@@ -84,8 +143,9 @@ rollback tests and two-account isolation checks.
 ```powershell
 $env:CHRONICLE_RUN_DB_TESTS = '1'
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_resources.py -v
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_children.py -v
 Remove-Item Env:CHRONICLE_RUN_DB_TESTS
 ```
 
-Part 1 supplies callable database operations. Resource routes, the frontend
+Parts 1 and 2 supply callable database operations. Resource routes, the frontend
 adapter, summaries and template starter content are later integration work.

@@ -4,11 +4,11 @@ from uuid import UUID
 
 import psycopg
 from psycopg.pq import TransactionStatus
-from psycopg.rows import dict_row
+from psycopg.rows import dict_row, tuple_row
 from pydantic import BaseModel, Field
 
 from .games import Game
-from .resources import OptionalText, RequiredText, ResourceInput, ResourceNotFound, UtcTimestamp
+from .resources import OptionalText, RequiredText, ResourceInput, ResourceNotFound, UtcTimestamp, require_resource
 
 TemplateId = Literal["story", "survival", "simulation", "scratch"]
 TrackerKind = Literal["journal", "objectives", "collections", "milestones"]
@@ -125,6 +125,19 @@ def lock_owned_playthrough(db: psycopg.Connection, user_id: UUID, playthrough_id
     """, (playthrough_id, user_id)).fetchone()
     if row is None:
         raise ResourceNotFound("Playthrough not found.")
+
+
+def lock_child_playthrough(db: psycopg.Connection, user_id: UUID, child_id: UUID, query: str, label: str) -> UUID:
+    """Use a fixed owner-scoped query to resolve the parent before locking it."""
+    with db.cursor(row_factory=tuple_row) as cursor:
+        cursor.execute(query, (child_id, user_id))
+        playthrough_id = require_resource(cursor.fetchone(), label)[0]
+    try:
+        lock_owned_playthrough(db, user_id, playthrough_id)
+    except ResourceNotFound:
+        # A concurrent parent deletion may win between lookup and lock.
+        raise ResourceNotFound(f"{label} not found.") from None
+    return playthrough_id
 
 
 def _save_trackers(db: psycopg.Connection, playthrough_id: UUID, trackers: list[TrackerKind]) -> None:

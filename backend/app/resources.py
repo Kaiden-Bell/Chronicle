@@ -13,6 +13,16 @@ class DuplicateGameTitle(Exception):
     """The owner already has a game with this title."""
 
 
+class ResourceValidationError(ValueError):
+    """A resource operation cannot use the requested value."""
+
+
+def require_resource(row, label: str):
+    if row is None:
+        raise ResourceNotFound(f"{label} not found.")
+    return row
+
+
 class ResourceInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
