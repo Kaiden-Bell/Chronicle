@@ -4,8 +4,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .auth import router as auth_router
-from .config import get_database_settings
+from .config import environment_values, get_database_settings
 from .db import check_database
+from .frontend import mount_frontend
 from .resource_api import router as resource_router
 from .resources import DuplicateGameTitle, ResourceNotFound, ResourceValidationError
 
@@ -47,3 +48,10 @@ def database_health() -> dict[str, str]:
         raise HTTPException(status_code=503, detail="Database unavailable.")
 
     return {"status": "ok"}
+
+
+# In deployment one origin serves both /api and the built client (docs/api.md).
+# Registered last so every API and health route takes precedence.
+STATIC_DIR = (environment_values().get("CHRONICLE_STATIC_DIR") or "").strip()
+if STATIC_DIR:
+    mount_frontend(app, STATIC_DIR)
