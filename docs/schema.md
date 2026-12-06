@@ -131,7 +131,7 @@ The frontend types in `client/src/types/domain.ts` stay the same. The real
 | `Playthrough.sessionNote` | the newest `session_notes` row (`updatedAt` = its `created_at`) |
 | `Objective.completed` | `completed_at IS NOT NULL` |
 
-Planned API write behavior:
+Core resource write behavior is implemented in the [database service contract](resources.md):
 - **Saving the trackers** replaces that playthrough's `playthrough_trackers` rows in one transaction. Require at least one tracker on creation and allow an empty list when updating an existing playthrough, matching the two frontend forms.
 - **Saving a session note** inserts a new row.
 - **Clearing the note** (`sessionNote: null`) clears all session notes for that playthrough so that the card stays empty.
