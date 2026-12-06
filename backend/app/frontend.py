@@ -8,7 +8,6 @@ from fastapi.responses import FileResponse
 IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable"}
 REVALIDATE = {"Cache-Control": "no-cache"}
 
-
 def mount_frontend(app: FastAPI, directory: str | Path) -> None:
     """Add a final catch-all route: real files as-is, any other path gets index.html.
 

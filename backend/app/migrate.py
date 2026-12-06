@@ -70,17 +70,14 @@ FROM pg_catalog.pg_type ty JOIN target t ON ty.typnamespace = t.oid
 WHERE ty.typrelid = 0 AND ty.typcategory <> 'A'
 """
 
-
 class MigrationError(Exception):
     """The database state must be reviewed before continuing."""
-
 
 @dataclass(frozen=True)
 class MigrationStatus:
     version: int
     pending: tuple[int, ...]
     needs_adoption: bool = False
-
 
 def migration_files(directory: Path) -> dict[int, Path]:
     files = {1: SCHEMA_FILE}
@@ -98,18 +95,14 @@ def migration_files(directory: Path) -> dict[int, Path]:
         files[version] = path
     return files
 
-
 def schema_layout(connection: psycopg.Connection, schema: str) -> list[tuple[str, str, str]]:
     return sorted(connection.execute(LAYOUT_SQL, (schema,)).fetchall())
-
 
 def serialize_layout(layout: list[tuple[str, str, str]]) -> str:
     return "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in layout)
 
-
 def layout_hash(layout: list[tuple[str, str, str]]) -> str:
     return hashlib.sha256(serialize_layout(layout).encode("utf-8")).hexdigest()
-
 
 def inspect_schema(
     connection: psycopg.Connection, schema: str, versions: tuple[int, ...]
@@ -139,7 +132,6 @@ def inspect_schema(
     if history[-1][1] != layout_hash(layout):
         raise MigrationError("The schema differs from the layout recorded by its latest migration.")
     return MigrationStatus(applied[-1], versions[len(applied):])
-
 
 def migrate(
     connection: psycopg.Connection,
@@ -216,7 +208,6 @@ def migrate(
 
         return MigrationStatus(pending[-1], ())
 
-
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Initialize or upgrade an existing Chronicle database.")
     parser.add_argument("--database", required=True, help="existing database to target")
@@ -260,7 +251,6 @@ def main(argv: list[str] | None = None) -> None:
         print("Pending versions: " + ", ".join(map(str, status.pending)) + ".")
     elif status.version:
         print("No pending migrations.")
-
 
 if __name__ == "__main__":
     main()

@@ -21,20 +21,17 @@ class Objective(BaseModel):
     completed: bool
     completedAt: UtcTimestamp | None = None
 
-
 class NewObjective(ResourceInput):
     playthroughId: UUID
     title: RequiredText
     details: OptionalText = None
     priority: Priority = "normal"
 
-
 class ObjectivePatch(ResourceInput):
     title: RequiredText = Field(default_factory=str)
     details: OptionalText = None
     priority: Priority = Field(default_factory=lambda: "normal")
     completed: StrictBool = False
-
 
 COLUMNS = 'id, playthrough_id AS "playthroughId", created_at AS "createdAt", title, details, priority, completed_at IS NOT NULL AS completed, completed_at AS "completedAt"'
 OWNED_PARENT = """
@@ -43,7 +40,6 @@ OWNED_PARENT = """
     JOIN games AS g ON g.id = p.game_id
     WHERE child.id = %s AND g.user_id = %s
 """
-
 
 def list_objectives(db: psycopg.Connection, user_id: UUID, playthrough_id: UUID) -> list[Objective]:
     with db.cursor(row_factory=dict_row) as cursor:
@@ -60,7 +56,6 @@ def list_objectives(db: psycopg.Connection, user_id: UUID, playthrough_id: UUID)
             raise ResourceNotFound("Playthrough not found.")
         return [Objective.model_validate(row) for row in rows if row["id"] is not None]
 
-
 def get_objective(db: psycopg.Connection, user_id: UUID, objective_id: UUID) -> Objective:
     with db.cursor(row_factory=dict_row) as cursor:
         cursor.execute(f"""
@@ -71,7 +66,6 @@ def get_objective(db: psycopg.Connection, user_id: UUID, objective_id: UUID) -> 
         """, (objective_id, user_id))
         return Objective.model_validate(require_resource(cursor.fetchone(), "Objective"))
 
-
 def create_objective(db: psycopg.Connection, user_id: UUID, data: NewObjective) -> Objective:
     with db.transaction(), db.cursor(row_factory=dict_row) as cursor:
         lock_owned_playthrough(db, user_id, data.playthroughId)
@@ -80,7 +74,6 @@ def create_objective(db: psycopg.Connection, user_id: UUID, data: NewObjective) 
             VALUES (%s, %s, %s, %s) RETURNING {COLUMNS}
         """, (data.playthroughId, data.title, data.details, data.priority))
         return Objective.model_validate(cursor.fetchone())
-
 
 def update_objective(db: psycopg.Connection, user_id: UUID, objective_id: UUID, patch: ObjectivePatch) -> Objective:
     fields = patch.model_fields_set
@@ -99,7 +92,6 @@ def update_objective(db: psycopg.Connection, user_id: UUID, objective_id: UUID, 
             patch.priority if "priority" in fields else None, "completed" in fields, patch.completed, objective_id, parent,
         ))
         return Objective.model_validate(require_resource(cursor.fetchone(), "Objective"))
-
 
 def delete_objective(db: psycopg.Connection, user_id: UUID, objective_id: UUID) -> None:
     with db.transaction():
