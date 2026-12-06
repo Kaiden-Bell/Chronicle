@@ -1,6 +1,11 @@
 # Chronicle database schema
 
-The schema is defined in [`backend/schema.sql`](../backend/schema.sql), and `python -m app.migrate` creates the tables from it (see the README).
+[`backend/schema.sql`](../backend/schema.sql) is the original A2 baseline.
+From `backend/`, use `python -m app.migrate --database chronicle_dev --check`
+to inspect an existing database. Omit `--check` to initialize an empty schema
+or apply pending numbered SQL upgrades. If the check reports a compatible
+unversioned A2 installation, use `--adopt-baseline` to preserve its rows and
+apply the upgrades. See the [README](../README.MD) for setup and test commands.
 
 The guiding rule: **each table does one thing, and each fact is stored in one place.** Anything that can be worked out from stored data is computed when it's read, not stored as a second copy.
 
@@ -116,7 +121,8 @@ erDiagram
 
 ## Mapping to the frontend model
 
-The frontend types in `client/src/types/domain.ts` (on `feat/frontend-design`) don't change. The real `ChronicleService` (A6) builds them from these tables:
+The frontend types in `client/src/types/domain.ts` stay the same. The real
+`ChronicleService` (A6) will build them from these tables:
 
 | Frontend field | Comes from |
 |---|---|
@@ -125,13 +131,17 @@ The frontend types in `client/src/types/domain.ts` (on `feat/frontend-design`) d
 | `Playthrough.sessionNote` | the newest `session_notes` row (`updatedAt` = its `created_at`) |
 | `Objective.completed` | `completed_at IS NOT NULL` |
 
-Writes that change behaviour:
-- **Saving the trackers** replaces that playthrough's `playthrough_trackers` rows in one transaction. The backend rejects an empty list when a playthrough is created or updated, because the database can't require "at least one row" in another table. The New Playthrough form already asks for at least one.
+Planned API write behavior:
+- **Saving the trackers** replaces that playthrough's `playthrough_trackers` rows in one transaction. Require at least one tracker on creation and allow an empty list when updating an existing playthrough, matching the two frontend forms.
 - **Saving a session note** inserts a new row.
-- **Clearing the note** (`sessionNote: null`) deletes only the newest note, so the previous one becomes "Your Last Note".
+- **Clearing the note** (`sessionNote: null`) clears all session notes for that playthrough so that the card stays empty.
+
+## Version 2
+
+- **Timestamps (A5).** Updating a playthrough bumps its `updated_at`. Adding, editing or deleting an event, objective, tracker, session note, checklist or checklist item also bumps the owning playthrough. Event edits bump the event's own `updated_at`. The trigger leaves `created_at` and `logged_at` alone. A checklist deletion touches the playthrough once its items cascade away.
+- **Indexes (A10).** The upgrade adds `playthroughs(game_id)`, a timeline index on `(playthrough_id, day DESC, logged_at DESC, id DESC)`, and parent plus creation-time indexes on objectives, session notes, checklists and checklist items. The baseline already indexes tracker parents and enforces unique game titles per user.
+- **Migration records.** `schema_migrations` stores applied versions and a fingerprint of the PostgreSQL catalog layout after each version. The runner compares unversioned schemas with the committed A2 layout reference before adoption. These checks use PostgreSQL 17 catalog definitions and assume a dedicated Chronicle schema. Adopt A2 only with `--adopt-baseline`, then add future changes as new SQL files.
 
 ## Not yet covered
 
-- **A5:** triggers to bump `playthroughs.updated_at` when anything inside a playthrough changes, and `journal_events.updated_at` on edit. The columns exist and default to `now()`, but nothing updates them yet.
-- **A10:** indexes for list ordering. These will also cover the foreign key columns that cascading deletes scan.
 - **A17:** characters. `playthroughs.character` stays plain text. A `characters` table and an `event_characters` join table can be added without changing the tables above.

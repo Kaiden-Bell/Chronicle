@@ -74,27 +74,48 @@ returns HTTP 503 with `{"detail":"Database unavailable."}`. If that happens,
 check that PostgreSQL is running and that the local connection settings match
 the host, port, role, and database you use in `psql`.
 
-### Create the tables
+### Initialize or upgrade the schema
 
-The whole schema is in `backend/schema.sql`. Create the tables from `backend/`:
+Run from `backend/`. Use the explicit database name each time. The CLI
+verifies and prints the connected server address, port, database and schema
+before applying changes. Set `CHRONICLE_DB_HOST` and `CHRONICLE_DB_PORT` for
+the intended direct local or remote TCP endpoint. Unset libpq's `PGHOSTADDR`
+and `PGSERVICE` when running migrations.
 
 ```powershell
-.\.venv\Scripts\python.exe -m app.migrate
+.\.venv\Scripts\python.exe -m app.migrate --database chronicle_test --check
 .\.venv\Scripts\python.exe -m app.migrate --database chronicle_test
+.\.venv\Scripts\python.exe -m app.migrate --database chronicle_dev --check
+.\.venv\Scripts\python.exe -m app.migrate --database chronicle_dev
 ```
 
-The first command uses the database named in `.env`; `--database` picks
-another one. The file runs in one transaction, so a failure leaves no tables
-behind. If the tables already exist, the command changes nothing, so it is
-safe to run again.
+`--check` reports the current state and pending versions without writing.
+The database and target schema must already exist. The schema defaults to
+`public`, which is what the app uses with the local setup above. For an isolated
+schema, pass `--schema NAME` and configure any application connection to use
+that same schema. Keep the target schema dedicated to Chronicle.
 
-To pick up a change to `schema.sql`, recreate the database as the PostgreSQL
-administrator (this deletes its data), then run the command again:
+The apply command starts an empty schema at version 1 using `backend/schema.sql`,
+then runs pending numbered files in `backend/migrations/`. At this stage,
+success reports `Current schema version: 2.` and `No pending migrations.`
+Rerunning makes no changes once up to date. All work runs in one transaction,
+so a failed upgrade preserves the prior schema and data. Applied migration
+files are immutable. Add a new numbered file for each change. The runner owns
+the transaction boundaries, so migration files omit `BEGIN`, `COMMIT` and
+`ROLLBACK` statements.
 
-```sql
-DROP DATABASE chronicle_dev;
-CREATE DATABASE chronicle_dev OWNER chronicle_app;
+If the check reports a compatible unversioned A2 baseline, back up any
+valuable data and adopt it explicitly before continuing. For example:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.migrate --database chronicle_dev --adopt-baseline
 ```
+
+Adoption checks the existing layout, records A2 as applied and runs pending
+upgrades with the existing rows in place. A partial, conflicting or modified
+schema stops the command. Review that layout before applying changes or
+adopting a baseline. Coordinate with your partner before upgrading a shared
+instance.
 
 The tables and an ER diagram are described in [`docs/schema.md`](docs/schema.md).
 
@@ -106,7 +127,7 @@ Run the unit tests from `backend/`:
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-With PostgreSQL running and the configured role allowed to connect to
+With local PostgreSQL running and the configured role allowed to connect to
 `chronicle_test`, opt in to the live database tests:
 
 ```powershell
@@ -115,12 +136,12 @@ $env:CHRONICLE_RUN_DB_TESTS = '1'
 Remove-Item Env:CHRONICLE_RUN_DB_TESTS
 ```
 
-The live tests reuse the configured host, port, role, and password, and
-explicitly select `chronicle_test` regardless of `CHRONICLE_DB_NAME`. The schema
-tests create the tables in a temporary schema that they drop afterwards, so
-they never touch the tables in `public`. The role needs permission to create
-schemas in `chronicle_test`; it has that if it owns the database, as in the
-setup above.
+The live tests use a loopback connection and verify that PostgreSQL reports
+`chronicle_test` before creating fixtures. The schema tests create their own
+temporary schemas and remove only those schemas on cleanup. They can run
+before initializing `public` and leave its tables untouched. The role needs
+permission to create schemas in `chronicle_test`, which it has if it owns the
+database as in the setup above.
 
 ## Running the frontend
 

@@ -7,6 +7,7 @@ import psycopg
 
 from app.config import DatabaseSettings, get_database_settings
 from app.main import app
+from db_test_support import connect_to_test_database, local_test_settings
 
 
 async def get(path: str) -> httpx.Response:
@@ -101,8 +102,13 @@ class HealthTests(unittest.IsolatedAsyncioTestCase):
 @unittest.skipUnless(os.environ.get("CHRONICLE_RUN_DB_TESTS") == "1", "requires chronicle_test access")
 class DatabaseIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_database_health_against_chronicle_test(self):
-        settings = get_database_settings(database="chronicle_test")
-        with patch("app.main.get_database_settings", return_value=settings):
+        settings = local_test_settings()
+        with connect_to_test_database(settings):
+            pass
+        with (
+            patch.dict(os.environ, {"PGHOSTADDR": settings.host, "PGSERVICE": ""}),
+            patch("app.main.get_database_settings", return_value=settings),
+        ):
             response = await get("/health/db")
 
         self.assertEqual(response.status_code, 200)
