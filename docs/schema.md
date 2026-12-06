@@ -142,6 +142,15 @@ Planned API write behavior:
 - **Indexes (A10).** The upgrade adds `playthroughs(game_id)`, a timeline index on `(playthrough_id, day DESC, logged_at DESC, id DESC)`, and parent plus creation-time indexes on objectives, session notes, checklists and checklist items. The baseline already indexes tracker parents and enforces unique game titles per user.
 - **Migration records.** `schema_migrations` stores applied versions and a fingerprint of the PostgreSQL catalog layout after each version. The runner compares unversioned schemas with the committed A2 layout reference before adoption. These checks use PostgreSQL 17 catalog definitions and assume a dedicated Chronicle schema. Adopt A2 only with `--adopt-baseline`, then add future changes as new SQL files.
 
+## Version 3
+
+Migration 003 adds `auth_sessions`. Each row stores a SHA-256 digest of a
+random session token, its user ID, and creation and expiration timestamps.
+The browser holds the raw token in a cookie. Logout and session rotation
+revoke the old token by deleting its row. Deleting a user cascades to their
+sessions. `users.password_hash` stores the encoded Argon2id hash for accounts
+registered through the API. See the [authentication contract](auth.md).
+
 ## Not yet covered
 
 - **A17:** characters. `playthroughs.character` stays plain text. A `characters` table and an `event_characters` join table can be added without changing the tables above.

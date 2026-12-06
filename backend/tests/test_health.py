@@ -26,20 +26,26 @@ class HealthTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json(), {"status": "ok"})
         settings.assert_not_called()
 
-    async def test_database_health_executes_select_one(self):
+    async def test_database_health_verifies_target_and_executes_select_one(self):
         settings = DatabaseSettings("localhost", 5432, "chronicle_test", "test_user", "test_password")
         with (
             patch("app.main.get_database_settings", return_value=settings),
             patch("app.db.psycopg.connect") as connect,
+            patch("app.db.database_addresses", return_value=("127.0.0.1",)),
         ):
-            connection = connect.return_value.__enter__.return_value
-            connection.execute.return_value.fetchone.return_value = (1,)
+            connection = connect.return_value
+            connection.__enter__.return_value = connection
+            connection.info.hostaddr = "127.0.0.1"
+            connection.execute.return_value.fetchone.side_effect = [
+                ("127.0.0.1", 5432, "chronicle_test"), (1,)
+            ]
             response = await get("/health/db")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
         self.assertEqual(connect.call_args.kwargs["dbname"], "chronicle_test")
-        connection.execute.assert_called_once_with("SELECT 1")
+        self.assertIn("current_database()", connection.execute.call_args_list[0].args[0])
+        connection.execute.assert_called_with("SELECT 1")
         connect.return_value.__exit__.assert_called_once()
 
     async def test_database_failure_returns_only_generic_message(self):
@@ -106,7 +112,7 @@ class DatabaseIntegrationTests(unittest.IsolatedAsyncioTestCase):
         with connect_to_test_database(settings):
             pass
         with (
-            patch.dict(os.environ, {"PGHOSTADDR": settings.host, "PGSERVICE": ""}),
+            patch.dict(os.environ, {"PGHOSTADDR": "", "PGSERVICE": ""}),
             patch("app.main.get_database_settings", return_value=settings),
         ):
             response = await get("/health/db")

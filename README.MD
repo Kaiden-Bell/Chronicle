@@ -67,8 +67,8 @@ curl.exe -i http://127.0.0.1:8000/health
 curl.exe -i http://127.0.0.1:8000/health/db
 ```
 
-`/health` checks the API process. `/health/db` also opens a connection, runs
-`SELECT 1`, and closes the connection. Each returns HTTP 200 with
+`/health` checks the API process. `/health/db` also opens a connection, verifies
+the database endpoint, runs `SELECT 1`, and closes the connection. Each returns HTTP 200 with
 `{"status":"ok"}` when healthy. A database configuration or connection failure
 returns HTTP 503 with `{"detail":"Database unavailable."}`. If that happens,
 check that PostgreSQL is running and that the local connection settings match
@@ -97,7 +97,7 @@ that same schema. Keep the target schema dedicated to Chronicle.
 
 The apply command starts an empty schema at version 1 using `backend/schema.sql`,
 then runs pending numbered files in `backend/migrations/`. At this stage,
-success reports `Current schema version: 2.` and `No pending migrations.`
+success reports `Current schema version: 3.` and `No pending migrations.`
 Rerunning makes no changes once up to date. All work runs in one transaction,
 so a failed upgrade preserves the prior schema and data. Applied migration
 files are immutable. Add a new numbered file for each change. The runner owns
@@ -118,6 +118,28 @@ adopting a baseline. Coordinate with your partner before upgrading a shared
 instance.
 
 The tables and an ER diagram are described in [`docs/schema.md`](docs/schema.md).
+
+### Test authentication locally
+
+After applying migration 003 to your local development database, start the
+API from `backend/`. With the default `CHRONICLE_APP_ORIGIN`, open Swagger at
+`http://localhost:8000/docs`.
+
+```powershell
+$env:CHRONICLE_APP_ORIGIN = 'http://localhost:8000'
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+In Swagger, register with a fresh email, a display name and a password of at
+least 15 characters. Expect `201` and the public user. Use session lookup to
+verify the cookie, update the display name with the profile endpoint, then
+sign out and verify that session lookup returns `null`. Use sign-in to check
+that the same account still works. Swagger sends the cookie automatically
+when opened at the configured origin.
+
+See the [authentication API contract](docs/auth.md) for endpoint payloads,
+cookie settings and frontend proxy instructions. The opt-in suite below tests
+authentication in isolated schemas inside local `chronicle_test`.
 
 ### Run the tests
 

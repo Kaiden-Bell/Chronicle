@@ -2,17 +2,15 @@
 import argparse
 import hashlib
 import json
-import os
-import socket
 from dataclasses import dataclass
-from ipaddress import ip_address
 from pathlib import Path
 
 import psycopg
 from psycopg import sql
 from psycopg.pq import TransactionStatus
 
-from .config import DatabaseSettings, get_database_settings
+from .config import get_database_settings
+from .db import DatabaseTargetError, connect_database
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 SCHEMA_FILE = BACKEND_DIR / "schema.sql"
@@ -219,38 +217,6 @@ def migrate(
         return MigrationStatus(pending[-1], ())
 
 
-def migration_addresses(settings: DatabaseSettings) -> tuple[str, ...]:
-    # libpq can take hostaddr from either the environment or a service profile.
-    if os.environ.get("PGHOSTADDR") or os.environ.get("PGSERVICE"):
-        raise MigrationError("Unset PGHOSTADDR and PGSERVICE for migrations. Configure CHRONICLE_DB_HOST and CHRONICLE_DB_PORT.")
-    try:
-        endpoints = socket.getaddrinfo(settings.host, settings.port, type=socket.SOCK_STREAM)
-    except OSError:
-        raise MigrationError("Could not resolve the configured PostgreSQL server.") from None
-    addresses = tuple(dict.fromkeys(endpoint[4][0] for endpoint in endpoints))
-    if not addresses:
-        raise MigrationError("Could not resolve the configured PostgreSQL server.")
-    return addresses
-
-
-def verify_server(
-    connection: psycopg.Connection, settings: DatabaseSettings, addresses: tuple[str, ...]
-) -> tuple[str, int, str]:
-    address, port, database = connection.execute("""
-        SELECT pg_catalog.host(pg_catalog.inet_server_addr()),
-               pg_catalog.inet_server_port(), pg_catalog.current_database()
-    """).fetchone()
-    if (
-        address is None
-        or port != settings.port
-        or database != settings.name
-        or ip_address(address) != ip_address(connection.info.hostaddr)
-        or ip_address(address) not in {ip_address(approved) for approved in addresses}
-    ):
-        raise MigrationError("The connected PostgreSQL address, port or database differs from the configured target.")
-    return address, port, database
-
-
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Initialize or upgrade an existing Chronicle database.")
     parser.add_argument("--database", required=True, help="existing database to target")
@@ -266,19 +232,8 @@ def main(argv: list[str] | None = None) -> None:
         parser.exit(1, "Invalid database configuration. Check the effective Chronicle settings.\n")
 
     try:
-        addresses = migration_addresses(settings)
-        with psycopg.connect(
-            # Keep the configured DNS name for TLS and pin its resolved TCP addresses.
-            host=",".join([settings.host] * len(addresses)),
-            hostaddr=",".join(addresses),
-            port=settings.port,
-            dbname=settings.name,
-            user=settings.user,
-            password=settings.password,
-            connect_timeout=3,
-            autocommit=True,
-        ) as connection:
-            address, port, database = verify_server(connection, settings, addresses)
+        with connect_database(settings, autocommit=True) as connection:
+            address, port, database = connection.info.hostaddr, connection.info.port, connection.info.dbname
             print(f"Verified target: [{address}]:{port} / {database} / {args.schema}", flush=True)
             status = migrate(
                 connection,
@@ -287,7 +242,7 @@ def main(argv: list[str] | None = None) -> None:
                 check=args.check,
                 adopt_baseline=args.adopt_baseline,
             )
-    except MigrationError as error:
+    except (MigrationError, DatabaseTargetError) as error:
         parser.exit(1, f"{error}\n")
     except psycopg.Error as error:
         state = f" (SQLSTATE {error.sqlstate})" if error.sqlstate else ""
