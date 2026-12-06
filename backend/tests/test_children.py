@@ -49,7 +49,7 @@ class ChildResourceTests(DatabaseSchemaTestCase):
         ]
         game = create_game(self.db, self.owner, NewGame(title="Adventure"))
         self.run = create_playthrough(self.db, self.owner, NewPlaythrough(
-            gameId=game.id, name="Run", templateId="story", trackers=["journal", "objectives", "collections"],
+            gameId=game.id, name="Run", templateId="scratch", trackers=["journal", "objectives", "collections"],
         )).id
 
     def event(self, **values):

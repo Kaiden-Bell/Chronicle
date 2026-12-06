@@ -134,6 +134,91 @@ the calculation and insert. If the next day exceeds the supported integer
 range, map `ResourceValidationError` to `422` and accept an explicit day.
 Timeline reads sort by `day DESC, loggedAt DESC, id DESC`.
 
+## Summaries and templates
+
+| Module | Function after `db, user_id` | Result |
+|---|---|---|
+| `app.summaries` | `list_playthrough_summaries()` | `list[PlaythroughSummary]`, most recently updated first |
+| `app.summaries` | `get_playthrough_summary(playthrough_id)` | `PlaythroughSummary`, or the usual `ResourceNotFound` |
+| `app.summaries` | `get_current_playthrough_summary()` | First summary in the same order, or `None` |
+
+The summary includes the playthrough, game, trackers and current session
+note. `recentEvents` contains up to three events in timeline order, and
+`lastEvent` is the first one when present. The objective counters are
+`objectivesDone` and `objectivesTotal`. Use their difference for incomplete
+objectives, also available as the Python property `objectivesIncomplete`.
+The JSON shape stays compatible with `ChronicleService`. Independent SQL
+aggregates count objectives and select recent events, so adding events
+does not change the objective totals. An account with no playthroughs
+gets `[]`. Empty playthroughs return `recentEvents: []` and zero counts.
+The database's trigger-maintained `updated_at` drives recency, with
+ascending playthrough ID as the stable tie-breaker.
+
+Creation uses the tracker list provided by the caller, which can be
+customized from the defaults in `client/src/data/templates.ts`. With
+`collections` enabled, creation writes the matching starter checklists
+in the same transaction:
+
+| Template ID | Starter checklists |
+|---|---|
+| `story` | Key Items |
+| `survival` | Projects, Resources, Locations |
+| `simulation` | Routines, Relationships, Collections |
+| `scratch` | None |
+
+The frontend definitions contain checklist names without starter items.
+Editing a template or re-enabling a tracker preserves existing checklists
+and does not generate new ones.
+
+## Service integration
+
+The methods in [`ChronicleService`](../client/src/data/service.ts) map to
+these backend entry points:
+
+| Service methods | Backend |
+|---|---|
+| `getSession`, `signIn`, `signOut`, `register`, `updateUser` | Existing [auth API](auth.md) |
+| `listGames`, `createGame`, `deleteGame` | Matching snake_case functions in `app.games` |
+| `getPlaythrough`, `createPlaythrough`, `updatePlaythrough`, `deletePlaythrough` | Matching functions in `app.playthroughs` |
+| `listPlaythroughSummaries` | `app.summaries.list_playthrough_summaries` |
+| `listEvents`, `createEvent`, `updateEvent`, `deleteEvent` | Matching functions in `app.events` |
+| `listObjectives`, `createObjective`, `updateObjective`, `deleteObjective` | Matching functions in `app.objectives` |
+| `listChecklists`, `createChecklist`, `updateChecklist`, `deleteChecklist` | Matching functions in `app.collections` |
+| `listChecklistItems`, `createChecklistItem`, `updateChecklistItem`, `deleteChecklistItem` | Matching functions in `app.collections`. The list takes a playthrough ID. |
+| `searchCatalog` | Keep the client-side static catalog. |
+| `resetDemoData` | Mock-only. The seed is an explicit, non-resetting command. |
+
+The service functions are callable from future resource routes. Reuse the
+auth request's verified connection and transaction, resolve `user_id` from
+its session, and translate resource exceptions at the HTTP boundary. The
+resource API routes and frontend adapter are still pending. Timeline
+filtering and progress/recap derivation can continue to use the existing
+client helpers with persisted data.
+
+## Demo seed
+
+From `backend/`, check and migrate the intended **local** database first.
+These PowerShell commands target `chronicle_dev` as an example:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m app.migrate --database chronicle_dev --check
+.\.venv\Scripts\python.exe -B -m app.migrate --database chronicle_dev
+.\.venv\Scripts\python.exe -B -m app.seed --database chronicle_dev
+```
+
+For a compatible unversioned A2 schema, explicitly adopt it before
+seeding. For a dedicated schema, pass the same `--schema NAME` to each
+command. The seed verifies the endpoint and current migration state and
+prompts twice for a hidden 15–128-character password. Then sign in as
+`demo@chronicle.app` with that password. Expect one game and one
+playthrough with three journal events, two objectives, a session note
+and two checklist items.
+
+The command creates the account and content atomically. A rerun for the
+reserved demo account leaves its password and data as they are. A separate
+account already using the demo email causes an error. An existing seed
+account whose content was edited or deleted stays in its current state.
+
 ## Local verification
 
 From `backend/`, run the resource suite against isolated schemas in local
@@ -144,8 +229,6 @@ rollback tests and two-account isolation checks.
 $env:CHRONICLE_RUN_DB_TESTS = '1'
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_resources.py -v
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_children.py -v
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_summaries_seed.py -v
 Remove-Item Env:CHRONICLE_RUN_DB_TESTS
 ```
-
-Parts 1 and 2 supply callable database operations. Resource routes, the frontend
-adapter, summaries and template starter content are later integration work.

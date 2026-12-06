@@ -66,9 +66,11 @@ def create_checklist(db: psycopg.Connection, user_id: UUID, data: NewChecklist) 
     with db.transaction(), db.cursor(row_factory=dict_row) as cursor:
         lock_owned_playthrough(db, user_id, data.playthroughId)
         cursor.execute(f"""
-            INSERT INTO checklists (playthrough_id, name)
-            VALUES (%s, %s) RETURNING {COLUMNS}
-        """, (data.playthroughId, data.name))
+            INSERT INTO checklists (playthrough_id, name, created_at)
+            VALUES (%s, %s, greatest(clock_timestamp(), (
+                SELECT max(created_at) + interval '1 microsecond' FROM checklists WHERE playthrough_id = %s
+            ))) RETURNING {COLUMNS}
+        """, (data.playthroughId, data.name, data.playthroughId))
         return Checklist.model_validate(cursor.fetchone())
 
 

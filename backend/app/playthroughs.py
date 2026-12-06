@@ -12,6 +12,12 @@ from .resources import OptionalText, RequiredText, ResourceInput, ResourceNotFou
 
 TemplateId = Literal["story", "survival", "simulation", "scratch"]
 TrackerKind = Literal["journal", "objectives", "collections", "milestones"]
+STARTER_CHECKLISTS: dict[TemplateId, tuple[str, ...]] = {
+    "story": ("Key Items",),
+    "survival": ("Projects", "Resources", "Locations"),
+    "simulation": ("Routines", "Relationships", "Collections"),
+    "scratch": (),
+}
 
 
 class SessionNote(BaseModel):
@@ -65,8 +71,8 @@ class PlaythroughPatch(ResourceInput):
 
 # Read each playthrough and its related state in one statement so a concurrent
 # write cannot mix a previous parent version with a new note or tracker list.
-PLAYTHROUGH_SELECT = """
-    SELECT p.id, g.user_id AS "userId", p.game_id AS "gameId", p.name, p.character, p.notes,
+PLAYTHROUGH_COLUMNS = """
+    p.id, g.user_id AS "userId", p.game_id AS "gameId", p.name, p.character, p.notes,
            p.template_id AS "templateId", p.created_at AS "createdAt", p.updated_at AS "updatedAt",
            g.title AS game_title, g.cover_url AS game_cover, g.created_at AS game_created_at,
            note.text AS note_text, note.day AS note_day, note.created_at AS note_created_at,
@@ -74,6 +80,8 @@ PLAYTHROUGH_SELECT = """
                SELECT t.tracker FROM playthrough_trackers AS t WHERE t.playthrough_id = p.id
                ORDER BY array_position(ARRAY['journal', 'objectives', 'collections', 'milestones'], t.tracker)
            ) AS trackers
+"""
+PLAYTHROUGH_FROM = """
     FROM playthroughs AS p
     JOIN games AS g ON g.id = p.game_id
     LEFT JOIN LATERAL (
@@ -81,6 +89,7 @@ PLAYTHROUGH_SELECT = """
         ORDER BY created_at DESC, id DESC LIMIT 1
     ) AS note ON true
 """
+PLAYTHROUGH_SELECT = "SELECT " + PLAYTHROUGH_COLUMNS + PLAYTHROUGH_FROM
 
 
 def _with_note(row: dict) -> dict:
@@ -107,12 +116,15 @@ def list_playthroughs(db: psycopg.Connection, user_id: UUID) -> list[Playthrough
 
 
 def get_playthrough(db: psycopg.Connection, user_id: UUID, playthrough_id: UUID) -> PlaythroughDetail:
-    row = _owned_row(db, user_id, playthrough_id)
+    return PlaythroughDetail.model_validate(detail_fields(_owned_row(db, user_id, playthrough_id)))
+
+
+def detail_fields(row: dict) -> dict:
     game = Game(
         id=row["gameId"], userId=row["userId"], title=row["game_title"],
         coverUrl=row["game_cover"], createdAt=row["game_created_at"],
     )
-    return PlaythroughDetail.model_validate({**row, "game": game})
+    return {**_with_note(row), "game": game}
 
 
 def lock_owned_playthrough(db: psycopg.Connection, user_id: UUID, playthrough_id: UUID) -> None:
@@ -167,6 +179,8 @@ def _save_note(db: psycopg.Connection, playthrough_id: UUID, note: SessionNoteIn
 
 
 def create_playthrough(db: psycopg.Connection, user_id: UUID, data: NewPlaythrough) -> Playthrough:
+    from .collections import NewChecklist, create_checklist
+
     with db.transaction(), db.cursor(row_factory=dict_row) as cursor:
         cursor.execute("SELECT id FROM games WHERE id = %s AND user_id = %s FOR KEY SHARE", (data.gameId, user_id))
         if cursor.fetchone() is None:
@@ -177,6 +191,9 @@ def create_playthrough(db: psycopg.Connection, user_id: UUID, data: NewPlaythrou
         """, (data.gameId, data.name, data.character, data.notes, data.templateId))
         playthrough_id = cursor.fetchone()["id"]
         _save_trackers(db, playthrough_id, data.trackers)
+        if "collections" in data.trackers:
+            for name in STARTER_CHECKLISTS[data.templateId]:
+                create_checklist(db, user_id, NewChecklist(playthroughId=playthrough_id, name=name))
         return Playthrough.model_validate(_owned_row(db, user_id, playthrough_id))
 
 
