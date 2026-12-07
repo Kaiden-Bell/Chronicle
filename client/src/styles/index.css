@@ -1,0 +1,112 @@
+@import '@fontsource-variable/cormorant-garamond';
+@import '@fontsource-variable/cormorant-garamond/wght-italic.css';
+@import '@fontsource-variable/inter';
+@import 'tailwindcss';
+
+/*
+ * Design tokens sampled from the CS420 design mockups (Figs 2–13).
+ * Usage: bg-surface, text-ink, border-line, text-gold, font-display, ...
+ */
+@theme {
+  --color-bg: #0d1a12;
+  --color-sidebar: #12221a;
+  --color-surface: #1e3229;
+  --color-panel: #22362b;
+  --color-panel-hi: #2a4033;
+  --color-field: #2b3e33;
+  --color-line: #3a4c41;
+  --color-line-soft: #2e4036;
+
+  --color-gold: #c9a85a;
+  --color-gold-bright: #e6c77d;
+  --color-gold-deep: #6e6136;
+
+  --color-ink: #ece3cc;
+  --color-ink-soft: #cfd5c6;
+  --color-muted: #9fae9f;
+  --color-danger: #d98a75;
+
+  --font-display: 'Cormorant Garamond Variable', 'EB Garamond', Georgia, serif;
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-bg font-sans text-ink-soft antialiased;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-gold) 40%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+}
+
+/* Small, letter-spaced uppercase label: "WELCOME BACK,", "CURRENT PLAYTHROUGH". */
+@utility eyebrow {
+  font-size: 0.6875rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+/* Short gold underline used under titles and headings. */
+@utility gold-rule {
+  display: block;
+  height: 2px;
+  width: 4rem;
+  border-radius: 1px;
+  background: linear-gradient(90deg, var(--color-gold-bright), var(--color-gold) 60%, transparent);
+}
+
+/* Card with the top-right corner cut off (Figs 3, 4, 6). */
+@utility clip-corner {
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+}
+
+/* Translucent panel used for most cards and forms. */
+@utility panel {
+  background: color-mix(in srgb, var(--color-panel) 82%, transparent);
+  border: 1px solid var(--color-line-soft);
+  border-radius: 2px;
+  backdrop-filter: blur(2px);
+}
+
+/* Main content surface: deep green with faint diagonal light shards. */
+@utility surface-bg {
+  background-color: var(--color-surface);
+  background-image:
+    linear-gradient(118deg, transparent 38%, rgb(255 255 255 / 0.022) 38%, rgb(255 255 255 / 0.022) 54%, transparent 54%),
+    linear-gradient(64deg, transparent 62%, rgb(255 255 255 / 0.018) 62%, rgb(255 255 255 / 0.018) 74%, transparent 74%),
+    radial-gradient(ellipse 80% 60% at 75% 0%, rgb(120 150 110 / 0.16), transparent 70%),
+    linear-gradient(180deg, #213629 0%, #1b2e24 100%);
+}
+
+/* Sign-in backdrop: darker, with warm light leaking from the left. */
+@utility auth-bg {
+  background-color: #17291f;
+  background-image:
+    linear-gradient(125deg, rgb(201 168 90 / 0.08) 0%, transparent 32%),
+    linear-gradient(120deg, transparent 20%, rgb(255 255 255 / 0.03) 20%, rgb(255 255 255 / 0.03) 36%, transparent 36%),
+    linear-gradient(28deg, transparent 58%, rgb(0 0 0 / 0.18) 58%),
+    radial-gradient(ellipse 70% 80% at 20% 50%, rgb(110 130 90 / 0.18), transparent 70%),
+    linear-gradient(180deg, #1d3326 0%, #142219 100%);
+}
+
+/* Gold primary button fill. */
+@utility gold-fill {
+  background-image: linear-gradient(100deg, #b59a55 0%, #8e7a45 45%, #66592f 100%);
+  color: #f4ead2;
+  border: 1px solid rgb(230 199 125 / 0.35);
+  box-shadow: inset 0 1px 0 rgb(255 240 200 / 0.18);
+}
+
+/* Active sidebar item. */
+@utility nav-active {
+  background-image: linear-gradient(90deg, #7d6c3b 0%, #5d5530 100%);
+  color: #f4ead2;
+}
