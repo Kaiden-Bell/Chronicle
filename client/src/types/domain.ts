@@ -19,7 +19,6 @@ export interface Game {
   id: ID
   userId: ID
   title: string
-  /** URL or data: URL. Missing -> generated placeholder cover. */
   coverUrl?: string
   createdAt: string
 }
@@ -34,7 +33,6 @@ export interface TrackingTemplate {
   id: TemplateId
   name: string
   description: string
-  /** Short dot-separated summary shown on New Playthrough (Fig 7). */
   summary: string
   trackers: TrackerKind[]
   starterChecklists: string[]
@@ -59,7 +57,6 @@ export interface Playthrough {
   trackers: TrackerKind[]
   sessionNote?: SessionNote
   createdAt: string
-  /** Bumped whenever anything inside the playthrough changes. Drives "current playthrough". */
   updatedAt: string
 }
 
@@ -95,7 +92,7 @@ export interface Objective {
   createdAt: string
 }
 
-/** A per-playthrough checklist such as "Spirit Ashes" (Fig 12). */
+/** A per-playthrough checklist */
 export interface Checklist {
   id: ID
   playthroughId: ID
@@ -113,7 +110,6 @@ export interface ChecklistItem {
 }
 
 /* ---------- Read models (joined/derived shapes the UI consumes) ---------- */
-
 export type PlaythroughDetail = Playthrough & { game: Game }
 
 export interface PlaythroughSummary extends PlaythroughDetail {
