@@ -5,13 +5,13 @@ import { PageHeader } from '../components/layout/PageHeader'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { CoverImage } from '../components/ui/CoverImage'
 import { Field, Input } from '../components/ui/Field'
-import { ErrorNote } from '../components/ui/bits'
+import { ErrorNote, Loading, QueryError } from '../components/ui/bits'
 import type { CatalogGame } from '../data'
 import { useCatalog, useCreateGame, useGames } from '../hooks/queries'
 import { cn } from '../lib/cn'
 import type { Game } from '../types/domain'
 
-/** Kept small because the mock backend stores covers in localStorage. */
+/** Covers are sent as data: URLs and stored in the game row until cover storage (A14) exists, so keep them small. */
 const MAX_COVER_BYTES = 1_500_000
 
 type Row = { kind: 'owned'; game: Game } | { kind: 'catalog'; entry: CatalogGame }
@@ -62,7 +62,11 @@ export function LibraryPage() {
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search games…" aria-label="Search games" className="h-11 pl-9" />
           </div>
           <ErrorNote error={create.error} className="mb-3" />
-          {rows.length === 0 ? (
+          {games.isPending ? (
+            <Loading />
+          ) : games.isError ? (
+            <QueryError error={games.error} onRetry={games.refetch} />
+          ) : rows.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted">No games match “{query}”. Add it manually instead.</p>
           ) : (
             <ul className="flex flex-col gap-2">

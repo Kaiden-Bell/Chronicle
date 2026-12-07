@@ -6,7 +6,7 @@ import { IMPORTANCE, availableEventTypes, eventMeta } from '../components/playth
 import { Button, ButtonLink } from '../components/ui/Button'
 import { CoverImage } from '../components/ui/CoverImage'
 import { Field, Input, Select, Textarea } from '../components/ui/Field'
-import { EmptyState, ErrorNote, Loading } from '../components/ui/bits'
+import { EmptyState, ErrorNote, Loading, QueryError } from '../components/ui/bits'
 import { useDeleteEvent, useEvents, useUpdateEvent } from '../hooks/queries'
 import { fromDateInput, relativeTime, toDateInput } from '../lib/time'
 import type { EventType, Importance, JournalEvent, PlaythroughDetail } from '../types/domain'
@@ -24,6 +24,7 @@ export function EditEventPage() {
     : { to: `/p/${pt.id}/journal`, label: `${pt.game.title} · Journey Timeline` }
 
   if (events.isPending) return <Loading />
+  if (events.isError) return <QueryError error={events.error} onRetry={events.refetch} />
   const all = events.data ?? []
   const index = all.findIndex((e) => e.id === eventId)
   const ev = all[index]
@@ -82,13 +83,16 @@ function EditForm({ ev, pt, backTo }: { ev: JournalEvent; pt: PlaythroughDetail;
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSaved(false)
+    // Rebuilding an unchanged timestamp through Date can lose precision, so
+    // loggedAt is only sent when the date was actually changed.
+    const dateChanged = date !== '' && date !== toDateInput(ev.loggedAt)
     const patch = {
       title,
       details,
       type,
       importance,
       day: Number(day),
-      loggedAt: date ? fromDateInput(date, ev.loggedAt) : ev.loggedAt,
+      ...(dateChanged && { loggedAt: fromDateInput(date, ev.loggedAt) }),
     }
     const ok = await update.mutateAsync({ id: ev.id, patch }).catch(() => null)
     if (ok) setSaved(true)

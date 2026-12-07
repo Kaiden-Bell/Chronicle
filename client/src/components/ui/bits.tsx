@@ -1,7 +1,8 @@
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert, RotateCw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { errorMessage } from '../../lib/errors'
+import { Button } from './Button'
 
 export function ProgressBar({ pct, className, label }: { pct: number; className?: string; label?: string }) {
   const value = Math.max(0, Math.min(100, pct))
@@ -68,4 +69,18 @@ export function ErrorNote({ error, className }: { error: unknown; className?: st
 
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return <p className="py-16 text-center font-display text-lg italic text-muted">{label}</p>
+}
+
+/** A query that failed to load, with a way to try again. */
+export function QueryError({ error, onRetry, className }: { error: unknown; onRetry: () => unknown; className?: string }) {
+  return (
+    <div role="alert" className={cn('panel px-6 py-10 text-center', className)}>
+      <p className="font-display text-2xl text-ink">Couldn’t load this</p>
+      <p className="mx-auto mt-2 max-w-md text-sm text-muted">{errorMessage(error)}</p>
+      <Button variant="ghost" className="mt-6" onClick={() => void onRetry()}>
+        <RotateCw className="size-4" />
+        Try again
+      </Button>
+    </div>
+  )
 }

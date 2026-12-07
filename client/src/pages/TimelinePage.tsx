@@ -6,7 +6,7 @@ import { IMPORTANCE, availableEventTypes, eventMeta } from '../components/playth
 import { TextLink } from '../components/ui/Button'
 import { CoverImage } from '../components/ui/CoverImage'
 import { Input } from '../components/ui/Field'
-import { Loading } from '../components/ui/bits'
+import { Loading, QueryError } from '../components/ui/bits'
 import { useEvents } from '../hooks/queries'
 import { cn } from '../lib/cn'
 import { longDate, relativeTime } from '../lib/time'
@@ -86,6 +86,8 @@ export function TimelinePage() {
 
       {events.isPending ? (
         <Loading />
+      ) : events.isError ? (
+        <QueryError error={events.error} onRetry={events.refetch} />
       ) : (
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_330px]">
           <section className="min-w-0" aria-live="polite">

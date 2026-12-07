@@ -2,7 +2,7 @@ import { PlaythroughHero } from '../components/playthrough/PlaythroughHero'
 import { usePt } from '../components/playthrough/context'
 import { availableEventTypes } from '../components/playthrough/eventMeta'
 import { TextLink } from '../components/ui/Button'
-import { Loading, ProgressBar } from '../components/ui/bits'
+import { Loading, ProgressBar, QueryError } from '../components/ui/bits'
 import { currentDay, itemProgress, objectiveProgress } from '../data/derive'
 import { useChecklistItems, useChecklists, useEvents, useObjectives } from '../hooks/queries'
 
@@ -22,6 +22,18 @@ export function ProgressPage() {
       <>
         <PlaythroughHero pt={pt} />
         <Loading />
+      </>
+    )
+  }
+  const failed = [events, objectives, lists, items].find((q) => q.isError)
+  if (failed) {
+    return (
+      <>
+        <PlaythroughHero pt={pt} />
+        <QueryError
+          error={failed.error}
+          onRetry={() => Promise.all([events, objectives, lists, items].filter((q) => q.isError).map((q) => q.refetch()))}
+        />
       </>
     )
   }

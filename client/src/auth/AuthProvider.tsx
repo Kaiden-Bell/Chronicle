@@ -20,6 +20,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return {
       user: session.data ?? null,
       loading: session.isPending,
+      sessionError: session.error,
+      retrySession: session.refetch,
       signIn: async (input) => startSession(await service.signIn(input)),
       register: async (input) => startSession(await service.register(input)),
       signOut: async () => {
@@ -33,7 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return user
       },
     }
-  }, [qc, session.data, session.isPending])
+  }, [qc, session.data, session.isPending, session.error, session.refetch])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

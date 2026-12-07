@@ -26,13 +26,11 @@ PASSWORD_HASHER = PasswordHasher()
 # Unknown accounts still go through the same Argon2id verification work.
 DUMMY_HASH = PASSWORD_HASHER.hash(secrets.token_urlsafe(32))
 
-
 class User(BaseModel):
     id: UUID
     email: str
     displayName: str
     createdAt: datetime
-
 
 class SignIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -40,23 +38,18 @@ class SignIn(BaseModel):
     email: str = Field(max_length=320)
     password: SecretStr = Field(max_length=128)
 
-
 class Register(SignIn):
     displayName: str = Field(max_length=100)
-
 
 class ProfilePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     displayName: str = Field(default_factory=str, max_length=100)
 
-
 class RequestError(BaseModel):
     detail: str
 
-
 INVALID_REQUEST = {422: {"model": RequestError, "description": "Invalid request."}}
-
 
 def auth_settings() -> AuthSettings:
     try:
@@ -64,9 +57,7 @@ def auth_settings() -> AuthSettings:
     except ValueError:
         raise HTTPException(503, "Authentication configuration unavailable.") from None
 
-
 AuthConfig = Annotated[AuthSettings, Depends(auth_settings)]
-
 
 def auth_database() -> Iterator[psycopg.Connection]:
     try:
@@ -76,30 +67,23 @@ def auth_database() -> Iterator[psycopg.Connection]:
     except (psycopg.Error, OSError, ValueError):
         raise HTTPException(503, "Database unavailable.") from None
 
-
-# Function scope commits or rolls back before FastAPI sends the response.
 AuthDB = Annotated[psycopg.Connection, Depends(auth_database, scope="function")]
-
 
 def require_same_origin(request: Request, settings: AuthConfig) -> None:
     if request.headers.getlist("origin") != [settings.origin]:
         raise HTTPException(403, "Request origin not allowed.")
 
-
 def prevent_caching(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
-
 router = APIRouter(prefix="/api/auth", tags=["auth"], dependencies=[Depends(prevent_caching)])
-
 
 def normalize_email(value: str) -> str | None:
     value = value.strip().lower()
-    if len(value) > 254 or not EMAIL.fullmatch(value):
-        return None
+    if len(value) > 254 or not EMAIL.fullmatch(value): return None
     local = value.split("@", 1)[0]
-    if len(local) > 64 or local.startswith(".") or local.endswith(".") or ".." in local:
-        return None
+    if len(local) > 64 or local.startswith(".") or local.endswith(".") or ".." in local: return None
+
     return value
 
 
@@ -107,8 +91,8 @@ def clean_display_name(value: str) -> str:
     value = value.strip()
     if not value or not value.isprintable():
         raise HTTPException(422, "Enter a valid display name.")
-    return value
 
+    return value
 
 def public_user(row: dict) -> User:
     return User(
@@ -116,23 +100,24 @@ def public_user(row: dict) -> User:
         createdAt=row["created_at"].astimezone(UTC),
     )
 
-
 def cookie_digest(request: Request) -> bytes | None:
     token = request.cookies.get(SESSION_COOKIE, "")
     if SESSION_TOKEN.fullmatch(token):
         return sha256(token.encode("ascii")).digest()
+
     return None
 
 
 def session_user(request: Request, db: AuthDB) -> User | None:
     digest = cookie_digest(request)
-    if digest is None:
-        return None
+    if digest is None: return None
+
     row = db.execute("""
         SELECT u.id, u.email, u.display_name, u.created_at
         FROM auth_sessions AS s JOIN users AS u ON u.id = s.user_id
         WHERE s.token_digest = %s AND s.expires_at > now()
     """, (digest,)).fetchone()
+
     return public_user(row) if row is not None else None
 
 
@@ -141,19 +126,18 @@ def require_user(request: Request, settings: AuthConfig, db: AuthDB) -> User:
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         require_same_origin(request, settings)
     user = session_user(request, db)
+
     if user is None:
         raise HTTPException(401, "You are signed out. Please sign in again.")
+
     return user
 
-
 AuthenticatedUser = Annotated[User, Depends(require_user)]
-
 
 def revoke_session(request: Request, db: psycopg.Connection) -> None:
     digest = cookie_digest(request)
     if digest is not None:
         db.execute("DELETE FROM auth_sessions WHERE token_digest = %s", (digest,))
-
 
 def start_session(
     user: User, request: Request, response: Response, settings: AuthSettings, db: psycopg.Connection
@@ -169,6 +153,7 @@ def start_session(
         SESSION_COOKIE, token, max_age=SESSION_SECONDS, path="/api",
         httponly=True, secure=settings.secure_cookie, samesite="lax",
     )
+
     return user
 
 
@@ -195,6 +180,7 @@ def register(
     """, (email, password_hash, display_name)).fetchone()
     if row is None:
         raise HTTPException(409, "An account with that email already exists.")
+
     return start_session(public_user(row), request, response, settings, db)
 
 
@@ -213,6 +199,7 @@ def sign_in(
         raise HTTPException(401, "Invalid email or password.") from None
     if row is None:
         raise HTTPException(401, "Invalid email or password.")
+
     return start_session(public_user(row), request, response, settings, db)
 
 
@@ -231,12 +218,13 @@ def current_session(request: Request, db: AuthDB) -> User | None:
 
 @router.patch("/profile", responses=INVALID_REQUEST)
 def update_profile(body: ProfilePatch, user: AuthenticatedUser, db: AuthDB) -> User:
-    if "displayName" not in body.model_fields_set:
-        return user
+    if "displayName" not in body.model_fields_set: return user
+
     row = db.execute("""
         UPDATE users SET display_name = %s WHERE id = %s
         RETURNING id, email, display_name, created_at
     """, (clean_display_name(body.displayName), user.id)).fetchone()
     if row is None:
         raise HTTPException(401, "You are signed out. Please sign in again.")
+        
     return public_user(row)

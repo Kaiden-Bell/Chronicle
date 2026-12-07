@@ -7,7 +7,7 @@ import { Button, ButtonLink, TextLink } from '../components/ui/Button'
 import { CheckBox } from '../components/ui/CheckBox'
 import { CoverImage } from '../components/ui/CoverImage'
 import { Textarea } from '../components/ui/Field'
-import { ErrorNote, Loading } from '../components/ui/bits'
+import { ErrorNote, Loading, QueryError } from '../components/ui/bits'
 import { currentDay, openObjectives } from '../data/derive'
 import { useEvents, useObjectives, useUpdateObjective, useUpdatePlaythrough } from '../hooks/queries'
 import { relativeTime } from '../lib/time'
@@ -45,6 +45,8 @@ export function RecapPage() {
           </div>
           {events.isPending ? (
             <Loading />
+          ) : events.isError ? (
+            <QueryError error={events.error} onRetry={events.refetch} />
           ) : last.length === 0 ? (
             <p className="panel px-5 py-8 text-center text-sm text-muted">Nothing logged yet.</p>
           ) : (
@@ -70,9 +72,18 @@ export function RecapPage() {
               <h2 id="next-objectives" className="font-display text-[1.6rem] text-ink">
                 Next Objectives
               </h2>
-              <span className="text-xs text-muted">{allOpen.length} open</span>
+              {objectives.isSuccess && <span className="text-xs text-muted">{allOpen.length} open</span>}
             </div>
-            {next.length === 0 ? (
+            {objectives.isPending ? (
+              <p className="py-3 text-sm text-muted italic">Loading…</p>
+            ) : objectives.isError ? (
+              <div className="py-3">
+                <ErrorNote error={objectives.error} />
+                <Button variant="ghost" size="sm" className="mt-2" onClick={() => void objectives.refetch()}>
+                  Try again
+                </Button>
+              </div>
+            ) : next.length === 0 ? (
               <p className="py-3 text-sm text-muted">No open objectives.</p>
             ) : (
               <ul className="divide-y divide-line-soft">

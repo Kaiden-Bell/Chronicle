@@ -141,7 +141,7 @@ class SummaryAndDemoTests(DatabaseSchemaTestCase):
         personal = create_game(self.db, owner, NewGame(title="Personal"))
         output = io.StringIO()
         with (
-            patch.dict(os.environ, {"PGHOSTADDR": "", "PGSERVICE": ""}),
+            patch.dict(os.environ, {k: v for k, v in os.environ.items() if k not in {"PGHOSTADDR", "PGSERVICE"}}, clear=True),
             patch("app.seed.get_database_settings", return_value=local_test_settings()),
             patch("app.seed.getpass.getpass", side_effect=[PASSWORD, PASSWORD]),
             redirect_stdout(output),

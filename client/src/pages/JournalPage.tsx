@@ -8,7 +8,7 @@ import { usePt } from '../components/playthrough/context'
 import { EVENT_TYPES } from '../components/playthrough/eventMeta'
 import { EventTypeTile } from '../components/playthrough/EventTypeTile'
 import { TextLink } from '../components/ui/Button'
-import { Loading } from '../components/ui/bits'
+import { Loading, QueryError } from '../components/ui/bits'
 import { useEvents } from '../hooks/queries'
 import { cn } from '../lib/cn'
 import { relativeTime } from '../lib/time'
@@ -66,6 +66,8 @@ export function JournalPage() {
 
           {events.isPending ? (
             <Loading />
+          ) : events.isError ? (
+            <QueryError error={events.error} onRetry={events.refetch} />
           ) : shown.length === 0 ? (
             <p className="panel px-5 py-8 text-center text-sm text-muted">
               {all.length === 0 ? 'Nothing logged yet. Record your first moment with the form.' : 'No events of that type yet.'}

@@ -5,6 +5,7 @@ import { PageHeader } from '../components/layout/PageHeader'
 import { Button } from '../components/ui/Button'
 import { Field, Input } from '../components/ui/Field'
 import { ErrorNote } from '../components/ui/bits'
+import { dataSource } from '../data'
 import { useResetDemoData } from '../hooks/queries'
 
 export function SettingsPage() {
@@ -56,23 +57,25 @@ export function SettingsPage() {
           </Button>
         </form>
 
-        <section className="panel flex flex-col gap-4 p-6">
-          <div>
-            <h2 className="font-display text-[1.6rem] text-ink">Data</h2>
-            <p className="mt-1 text-sm text-muted">
-              Until the backend is connected, everything is stored in this browser only. Clearing site data removes it.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <Button variant="ghost" onClick={() => resetTo('demo')} disabled={reset.isPending}>
-              Load demo data
-            </Button>
-            <Button variant="danger" onClick={() => resetTo('empty')} disabled={reset.isPending}>
-              Clear all my data
-            </Button>
-          </div>
-          <ErrorNote error={reset.error} />
-        </section>
+        {dataSource === 'mock' && (
+          <section className="panel flex flex-col gap-4 p-6">
+            <div>
+              <h2 className="font-display text-[1.6rem] text-ink">Data</h2>
+              <p className="mt-1 text-sm text-muted">
+                Mock mode: everything is stored in this browser only. Clearing site data removes it.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button variant="ghost" onClick={() => resetTo('demo')} disabled={reset.isPending}>
+                Load demo data
+              </Button>
+              <Button variant="danger" onClick={() => resetTo('empty')} disabled={reset.isPending}>
+                Clear all my data
+              </Button>
+            </div>
+            <ErrorNote error={reset.error} />
+          </section>
+        )}
 
         <div>
           <Button

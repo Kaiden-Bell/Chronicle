@@ -9,7 +9,6 @@ from pydantic import BaseModel, Field, field_validator
 from .playthroughs import lock_child_playthrough, lock_owned_playthrough
 from .resources import OptionalText, RequiredText, ResourceInput, ResourceNotFound, ResourceValidationError, UtcTimestamp, require_resource
 
-
 EventType = Literal["combat", "story", "exploration", "item", "objective", "milestone"]
 Importance = Literal["low", "normal", "high"]
 MAX_DAY = 2_147_483_647
@@ -28,7 +27,6 @@ class Event(BaseModel):
     loggedAt: UtcTimestamp
     updatedAt: UtcTimestamp
 
-
 class NewEvent(ResourceInput):
     playthroughId: UUID
     title: RequiredText
@@ -37,7 +35,6 @@ class NewEvent(ResourceInput):
     importance: Importance = "normal"
     day: Day | None = None
     loggedAt: UtcTimestamp | None = None
-
 
 class EventPatch(ResourceInput):
     title: RequiredText = Field(default_factory=str)
@@ -50,10 +47,9 @@ class EventPatch(ResourceInput):
     @field_validator("loggedAt")
     @classmethod
     def require_logged_at(cls, value):
-        if value is None:
-            raise ValueError("loggedAt cannot be null.")
-        return value
+        if value is None: raise ValueError("loggedAt cannot be null.")
 
+        return value
 
 COLUMNS = 'id, playthrough_id AS "playthroughId", created_at AS "createdAt", title, details, type, importance, day, logged_at AS "loggedAt", updated_at AS "updatedAt"'
 OWNED_PARENT = """
@@ -62,7 +58,6 @@ OWNED_PARENT = """
     JOIN games AS g ON g.id = p.game_id
     WHERE child.id = %s AND g.user_id = %s
 """
-
 
 def list_events(db: psycopg.Connection, user_id: UUID, playthrough_id: UUID) -> list[Event]:
     with db.cursor(row_factory=dict_row) as cursor:
@@ -79,7 +74,6 @@ def list_events(db: psycopg.Connection, user_id: UUID, playthrough_id: UUID) -> 
             raise ResourceNotFound("Playthrough not found.")
         return [Event.model_validate(row) for row in rows if row["id"] is not None]
 
-
 def get_event(db: psycopg.Connection, user_id: UUID, event_id: UUID) -> Event:
     with db.cursor(row_factory=dict_row) as cursor:
         cursor.execute(f"""
@@ -89,7 +83,6 @@ def get_event(db: psycopg.Connection, user_id: UUID, event_id: UUID) -> Event:
             )
         """, (event_id, user_id))
         return Event.model_validate(require_resource(cursor.fetchone(), "Event"))
-
 
 def create_event(db: psycopg.Connection, user_id: UUID, data: NewEvent) -> Event:
     with db.transaction(), db.cursor(row_factory=dict_row) as cursor:
@@ -115,7 +108,6 @@ def create_event(db: psycopg.Connection, user_id: UUID, data: NewEvent) -> Event
               data.loggedAt or recorded_at, recorded_at, recorded_at))
         return Event.model_validate(cursor.fetchone())
 
-
 def update_event(db: psycopg.Connection, user_id: UUID, event_id: UUID, patch: EventPatch) -> Event:
     fields = patch.model_fields_set
     if not fields:
@@ -133,7 +125,6 @@ def update_event(db: psycopg.Connection, user_id: UUID, event_id: UUID, patch: E
             patch.day if "day" in fields else None, patch.loggedAt, event_id, parent,
         ))
         return Event.model_validate(require_resource(cursor.fetchone(), "Event"))
-
 
 def delete_event(db: psycopg.Connection, user_id: UUID, event_id: UUID) -> None:
     with db.transaction():

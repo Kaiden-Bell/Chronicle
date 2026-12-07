@@ -10,10 +10,10 @@ import type {
   PlaythroughSummary,
   User,
 } from '../types/domain'
-import { CATALOG } from './catalog'
+import { searchStaticCatalog } from './catalog'
 import { nextEventDay, sortEventsNewestFirst } from './derive'
 import { buildSeed } from './seed'
-import { type ChronicleService, ServiceError } from './service'
+import { type ChronicleService, ServiceError, SessionExpiredError } from './service'
 import { getTemplate } from './templates'
 
 /**
@@ -43,6 +43,8 @@ interface Store {
 
 export const STORAGE_KEY = 'chronicle:v1'
 export const DEMO_EMAIL = 'demo@chronicle.app'
+/** Same minimum as the backend (`backend/app/auth.py`). */
+const MIN_PASSWORD = 15
 
 function makeId(): ID {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
@@ -124,7 +126,7 @@ export function createMockService(storage: KeyValueStorage, clock: () => Date = 
 
   function requireUser(s: Store): User {
     const user = s.users.find((u) => u.id === s.sessionUserId)
-    if (!user) throw new ServiceError('You are signed out. Please sign in again.')
+    if (!user) throw new SessionExpiredError()
     return user
   }
 
@@ -204,7 +206,7 @@ export function createMockService(storage: KeyValueStorage, clock: () => Date = 
       write((s) => {
         const e = required(email, 'Email').toLowerCase()
         if (!/^\S+@\S+\.\S+$/.test(e)) throw new ServiceError('Enter a valid email address.')
-        if (password.length < 6) throw new ServiceError('Password must be at least 6 characters.')
+        if (password.length < MIN_PASSWORD) throw new ServiceError(`Password must be at least ${MIN_PASSWORD} characters.`)
         if (s.users.some((u) => u.email === e)) throw new ServiceError('An account with that email already exists.')
         const user: User = { id: makeId(), email: e, displayName: required(displayName, 'Display name'), createdAt: now() }
         s.users.push(user)
@@ -251,11 +253,7 @@ export function createMockService(storage: KeyValueStorage, clock: () => Date = 
         s.games = s.games.filter((g) => g.id !== game.id)
       }),
 
-    searchCatalog: (query) =>
-      read(() => {
-        const q = query.trim().toLowerCase()
-        return CATALOG.filter((g) => g.title.toLowerCase().includes(q))
-      }),
+    searchCatalog: (query) => read(() => searchStaticCatalog(query)),
 
     /* ---------------- Playthroughs ---------------- */
 

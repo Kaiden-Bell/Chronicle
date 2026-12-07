@@ -1,0 +1,35 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> this repository.
+# Creates the Postgres database and one web service that serves both the API
+# and the built client from the same HTTPS origin. No secrets live here:
+# Render injects the database credentials into the service.
+databases:
+  - name: chronicle-db
+    plan: free
+    databaseName: chronicle
+    user: chronicle_app
+    postgresMajorVersion: "17"
+    # Only Render services can connect. Add your IP here (or in the dashboard)
+    # temporarily if you need psql access from your machine.
+    ipAllowList: []
+
+services:
+  - type: web
+    name: chronicle
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/db
+    envVars:
+      - key: CHRONICLE_DB_HOST
+        fromDatabase: { name: chronicle-db, property: host }
+      - key: CHRONICLE_DB_PORT
+        fromDatabase: { name: chronicle-db, property: port }
+      - key: CHRONICLE_DB_NAME
+        fromDatabase: { name: chronicle-db, property: database }
+      - key: CHRONICLE_DB_USER
+        fromDatabase: { name: chronicle-db, property: user }
+      - key: CHRONICLE_DB_PASSWORD
+        fromDatabase: { name: chronicle-db, property: password }
+      # CHRONICLE_APP_ORIGIN defaults to the service's onrender.com URL
+      # (backend/start.sh). Set it if you add a custom domain.

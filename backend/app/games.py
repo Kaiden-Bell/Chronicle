@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field
 
 from .resources import DuplicateGameTitle, OptionalText, RequiredText, ResourceInput, ResourceNotFound, UtcTimestamp
 
-
 class Game(BaseModel):
     id: UUID
     userId: UUID
@@ -16,19 +15,15 @@ class Game(BaseModel):
     coverUrl: str | None = None
     createdAt: UtcTimestamp
 
-
 class NewGame(ResourceInput):
     title: RequiredText
     coverUrl: OptionalText = None
-
 
 class GamePatch(ResourceInput):
     title: RequiredText = Field(default_factory=str)
     coverUrl: OptionalText = None
 
-
 GAME_COLUMNS = 'id, user_id AS "userId", title, cover_url AS "coverUrl", created_at AS "createdAt"'
-
 
 def list_games(db: psycopg.Connection, user_id: UUID) -> list[Game]:
     with db.cursor(row_factory=dict_row) as cursor:
@@ -37,7 +32,6 @@ def list_games(db: psycopg.Connection, user_id: UUID) -> list[Game]:
         """, (user_id,))
         return [Game.model_validate(row) for row in cursor]
 
-
 def get_game(db: psycopg.Connection, user_id: UUID, game_id: UUID) -> Game:
     with db.cursor(row_factory=dict_row) as cursor:
         cursor.execute(f"SELECT {GAME_COLUMNS} FROM games WHERE id = %s AND user_id = %s", (game_id, user_id))
@@ -45,7 +39,6 @@ def get_game(db: psycopg.Connection, user_id: UUID, game_id: UUID) -> Game:
         if row is None:
             raise ResourceNotFound("Game not found.")
         return Game.model_validate(row)
-
 
 def create_game(db: psycopg.Connection, user_id: UUID, data: NewGame) -> Game:
     try:
@@ -59,7 +52,6 @@ def create_game(db: psycopg.Connection, user_id: UUID, data: NewGame) -> Game:
         if error.diag.constraint_name == "games_user_id_title_key":
             raise DuplicateGameTitle(f"{data.title} is already in your library.") from error
         raise
-
 
 def update_game(db: psycopg.Connection, user_id: UUID, game_id: UUID, patch: GamePatch) -> Game:
     fields = patch.model_fields_set
@@ -82,7 +74,6 @@ def update_game(db: psycopg.Connection, user_id: UUID, game_id: UUID, patch: Gam
         if error.diag.constraint_name == "games_user_id_title_key":
             raise DuplicateGameTitle(f"{patch.title} is already in your library.") from error
         raise
-
 
 def delete_game(db: psycopg.Connection, user_id: UUID, game_id: UUID) -> None:
     with db.transaction():

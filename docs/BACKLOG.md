@@ -2,7 +2,7 @@
 
 Built from the Discovery & Specification doc (FR-01 to FR-15, UC01 to UC12) and the Design doc (Figs 1 to 13).
 
-**Where things stand:** the frontend covers every screen in the design doc. It runs on a fake backend (`client/src/data/mockService.ts`) that keeps data in the browser's localStorage and doesn't check passwords. Almost all remaining Level 1 work is backend: a real database, real accounts, and per-user data access.
+**Where things stand (Dec 2026):** the FastAPI + PostgreSQL backend is done (A1–A11, A15; see `docs/api.md`) and the frontend uses it by default through `client/src/data/apiService.ts` (A6, B1). The localStorage mock remains available with `VITE_DATA_SOURCE=mock`. It deploys to Render from `render.yaml` (B4). Remaining Level 1 work: password reset (A3/B2). Issues on GitHub track each item by its ID.
 
 **How the frontend talks to data:** every screen goes through one interface, `ChronicleService` in `client/src/data/service.ts`. The database work is done when a real implementation of that interface passes the same behaviour tests the mock passes (`client/src/data/mockService.test.ts`). The table shapes are already written out in `client/src/types/domain.ts`: one interface per table, and the `...Id` fields are the foreign keys.
 

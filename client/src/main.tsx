@@ -1,13 +1,26 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import { App } from './App'
 import { AuthProvider } from './auth/AuthProvider'
-import { ServiceError } from './data'
+import { ServiceError, SessionExpiredError } from './data'
 import './styles/index.css'
 
-const queryClient = new QueryClient({
+/**
+ * When the server says the session is gone (expired, or signed out in another
+ * tab), drop every cached query and clear the session so RequireAuth sends the
+ * user to /signin.
+ */
+function onError(err: unknown) {
+  if (!(err instanceof SessionExpiredError)) return
+  queryClient.clear()
+  queryClient.setQueryData(['session'], null)
+}
+
+const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({ onError }),
+  mutationCache: new MutationCache({ onError }),
   defaultOptions: {
     queries: {
       // Validation/permission errors won't fix themselves; only retry network-ish failures.

@@ -21,10 +21,9 @@ def database_addresses(settings: DatabaseSettings) -> tuple[str, ...]:
     except OSError:
         raise DatabaseTargetError("Could not resolve the configured PostgreSQL server.") from None
     addresses = tuple(dict.fromkeys(endpoint[4][0] for endpoint in endpoints))
-    if not addresses:
-        raise DatabaseTargetError("Could not resolve the configured PostgreSQL server.")
-    return addresses
+    if not addresses: raise DatabaseTargetError("Could not resolve the configured PostgreSQL server.")
 
+    return addresses
 
 def connect_database(settings: DatabaseSettings, *, autocommit: bool = False) -> psycopg.Connection:
     addresses = database_addresses(settings)
@@ -61,6 +60,7 @@ def connect_database(settings: DatabaseSettings, *, autocommit: bool = False) ->
     except BaseException:
         connection.close()
         raise
+        
     return connection
 
 

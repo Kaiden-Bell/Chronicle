@@ -112,7 +112,7 @@ class DatabaseIntegrationTests(unittest.IsolatedAsyncioTestCase):
         with connect_to_test_database(settings):
             pass
         with (
-            patch.dict(os.environ, {"PGHOSTADDR": "", "PGSERVICE": ""}),
+            patch.dict(os.environ, {k: v for k, v in os.environ.items() if k not in {"PGHOSTADDR", "PGSERVICE"}}, clear=True),
             patch("app.main.get_database_settings", return_value=settings),
         ):
             response = await get("/health/db")
