@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ImagePlus, Search, X } from 'lucide-react'
+import { ArrowRight, Check, ImagePlus, Search, Trash2, X } from 'lucide-react'
 import { type DragEvent, type FormEvent, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -7,7 +7,7 @@ import { CoverImage } from '../components/ui/CoverImage'
 import { Field, Input } from '../components/ui/Field'
 import { ErrorNote, Loading, QueryError } from '../components/ui/bits'
 import type { CatalogGame } from '../data'
-import { useCatalog, useCreateGame, useGames } from '../hooks/queries'
+import { useCatalog, useCreateGame, useDeleteGame, useGames, useSummaries } from '../hooks/queries'
 import { cn } from '../lib/cn'
 import type { Game } from '../types/domain'
 
@@ -22,6 +22,8 @@ export function LibraryPage() {
   const games = useGames()
   const catalog = useCatalog(query)
   const create = useCreateGame()
+  const remove = useDeleteGame()
+  const summaries = useSummaries()
   const [justAdded, setJustAdded] = useState<Game | null>(null)
 
   const q = query.trim().toLowerCase()
@@ -35,6 +37,15 @@ export function LibraryPage() {
   // create.error is shown on the page, so the rejection only needs handling here.
   const add = (input: CatalogGame) =>
     create.mutateAsync(input).then((game) => setJustAdded(game), () => undefined)
+
+  function confirmDelete(game: Game) {
+    // The delete cascades, so say exactly what goes with the game.
+    const runs = summaries.data?.filter((s) => s.gameId === game.id).length
+    const what =
+      runs === undefined ? `${game.title} and all of its playthroughs` : runs === 0 ? game.title : `${game.title} and its ${runs} playthrough${runs === 1 ? '' : 's'}`
+    if (!window.confirm(`Delete ${what}? Every logged event, objective and checklist goes with it. This cannot be undone.`)) return
+    remove.mutate(game.id, { onSuccess: () => setJustAdded((g) => (g?.id === game.id ? null : g)) })
+  }
 
   return (
     <>
@@ -63,7 +74,7 @@ export function LibraryPage() {
             <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search games…" aria-label="Search games" className="h-11 pl-9" />
           </div>
-          <ErrorNote error={create.error} className="mb-3" />
+          <ErrorNote error={create.error ?? remove.error} className="mb-3" />
           {games.isPending ? (
             <Loading />
           ) : games.isError ? (
@@ -83,6 +94,16 @@ export function LibraryPage() {
                     <ButtonLink to={`/playthroughs/new?gameId=${row.game.id}`} variant="ghost" size="sm">
                       New playthrough
                     </ButtonLink>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${row.game.title}`}
+                      title="Delete from library"
+                      disabled={remove.isPending}
+                      onClick={() => confirmDelete(row.game)}
+                      className="grid size-9 shrink-0 place-items-center text-muted transition-colors hover:text-danger disabled:opacity-50"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
                   </li>
                 ) : (
                   <li key={row.entry.title} className="panel flex items-center gap-4 p-1.5 pr-4">
