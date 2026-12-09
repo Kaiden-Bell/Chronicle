@@ -12,7 +12,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from psycopg.rows import dict_row
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from .config import AuthSettings, get_auth_settings, get_database_settings
 from .db import connect_database
@@ -64,6 +64,10 @@ def auth_database() -> Iterator[psycopg.Connection]:
         with connect_database(get_database_settings()) as connection:
             connection.row_factory = dict_row
             yield connection
+    except ValidationError:
+        # A pydantic ValidationError is a ValueError, but it means a bug in a
+        # handler, not an outage: let it surface as a 500 instead of a retried 503.
+        raise
     except (psycopg.Error, OSError, ValueError):
         raise HTTPException(503, "Database unavailable.") from None
 

@@ -18,10 +18,12 @@ const SECTIONS: Record<string, string> = {
 export function CurrentRedirect() {
   const { section = '' } = useParams()
   const { search } = useLocation()
-  const { data, isPending, error, refetch } = useSummaries()
+  // The cached list can be out of date (a mutation only marks it stale), and
+  // its order decides which playthrough is "current". Wait for a fresh copy.
+  const { data, isPending, isFetchedAfterMount, error, refetch } = useSummaries({ refetchOnMount: 'always' })
 
   if (!(section in SECTIONS)) return <Navigate to="/" replace />
-  if (isPending) return <Loading />
+  if (isPending || (!isFetchedAfterMount && !error)) return <Loading />
   if (error) return <QueryError error={error} onRetry={refetch} />
 
   const current = data?.[0]

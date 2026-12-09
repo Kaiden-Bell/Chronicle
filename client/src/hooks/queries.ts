@@ -26,7 +26,8 @@ export const useGames = () => useQuery({ queryKey: qk.games, queryFn: () => serv
 export const useCatalog = (q: string) =>
   useQuery({ queryKey: qk.catalog(q), queryFn: () => service.searchCatalog(q), placeholderData: (prev) => prev })
 
-export const useSummaries = () => useQuery({ queryKey: qk.summaries, queryFn: () => service.listPlaythroughSummaries() })
+export const useSummaries = (options: { refetchOnMount?: 'always' } = {}) =>
+  useQuery({ queryKey: qk.summaries, queryFn: () => service.listPlaythroughSummaries(), ...options })
 
 export const usePlaythrough = (id: ID) => useQuery({ queryKey: qk.playthrough(id), queryFn: () => service.getPlaythrough(id) })
 

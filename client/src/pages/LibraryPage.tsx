@@ -32,7 +32,9 @@ export function LibraryPage() {
     ...(catalog.data ?? []).filter((c) => !ownedTitles.has(c.title.toLowerCase())).map((entry): Row => ({ kind: 'catalog', entry })),
   ]
 
-  const add = (input: CatalogGame) => create.mutateAsync(input).then((game) => setJustAdded(game))
+  // create.error is shown on the page, so the rejection only needs handling here.
+  const add = (input: CatalogGame) =>
+    create.mutateAsync(input).then((game) => setJustAdded(game), () => undefined)
 
   return (
     <>
@@ -182,7 +184,17 @@ function AddManually({ onAdded }: { onAdded: (g: Game) => void }) {
             </span>
           </div>
         )}
-        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => readFile(e.target.files?.[0])} />
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            readFile(e.target.files?.[0])
+            // Clear the input so picking the same file again still fires onChange.
+            e.target.value = ''
+          }}
+        />
         {fileError && <p className="text-xs text-danger">{fileError}</p>}
       </div>
       <ErrorNote error={create.error} />

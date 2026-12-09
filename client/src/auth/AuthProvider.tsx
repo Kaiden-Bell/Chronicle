@@ -3,8 +3,7 @@ import { type ReactNode, useMemo } from 'react'
 import { service } from '../data'
 import type { User } from '../types/domain'
 import { AuthContext, type AuthState } from './context'
-
-const SESSION_KEY = ['session'] as const
+import { SESSION_KEY, setSessionUser } from './session'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
@@ -13,8 +12,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthState>(() => {
     // Switching users must never show the previous user's cached data.
     const startSession = (user: User) => {
-      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== SESSION_KEY[0] })
-      qc.setQueryData(SESSION_KEY, user)
+      setSessionUser(qc, user)
       return user
     }
     return {
@@ -24,10 +22,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       retrySession: session.refetch,
       signIn: async (input) => startSession(await service.signIn(input)),
       register: async (input) => startSession(await service.register(input)),
+      // Always sign out locally, even if the request fails (offline, server
+      // error): the user asked to leave, and RequireAuth then shows /signin.
       signOut: async () => {
-        await service.signOut()
-        qc.clear()
-        qc.setQueryData(SESSION_KEY, null)
+        try {
+          await service.signOut()
+        } catch {
+          // The server session then lasts until it expires or the next sign-in replaces it.
+        } finally {
+          setSessionUser(qc, null)
+        }
       },
       updateUser: async (patch) => {
         const user = await service.updateUser(patch)

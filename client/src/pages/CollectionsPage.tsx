@@ -214,7 +214,7 @@ function AddItemForm({ checklistId, onClose }: { checklistId: ID; onClose: () =>
   }
 
   return (
-    <form onSubmit={onSubmit} className="panel mt-5 flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+    <form onSubmit={onSubmit} className="panel mt-5 flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center">
       <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Item name" aria-label="Item name" autoFocus required className="sm:flex-[1.2]" />
       <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Where to find it (optional)" aria-label="Location" className="sm:flex-1" />
       <div className="flex gap-2">
@@ -225,7 +225,7 @@ function AddItemForm({ checklistId, onClose }: { checklistId: ID; onClose: () =>
           <X className="size-4" />
         </button>
       </div>
-      <ErrorNote error={create.error} className="sm:hidden" />
+      <ErrorNote error={create.error} className="sm:basis-full" />
     </form>
   )
 }

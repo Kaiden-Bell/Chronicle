@@ -257,7 +257,9 @@ class ResourceHTTPTests(DatabaseHTTPTestCase):
         owner = self.register()
         self.request("POST", "/games", 422, body={"title": "Game", "userId": owner["id"]})
         invalid = self.request("POST", "/games", 422, body={"title": {"password": "do-not-echo-this"}})
-        self.assertEqual(invalid, {"detail": "Invalid request body."})
+        self.assertEqual(invalid, {"detail": "Title: Input should be a valid string."})
+        blank = self.request("POST", "/games", 422, body={"title": "   "})
+        self.assertEqual(blank, {"detail": "Title: This field is required."})
         self.request("GET", "/games/invalid-uuid", 422)
 
         game = self.request("POST", "/games", 201, body={"title": "Library"})
