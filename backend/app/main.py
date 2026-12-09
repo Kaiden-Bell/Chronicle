@@ -1,3 +1,7 @@
+import re
+from collections.abc import Sequence
+from typing import Any
+
 import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -24,10 +28,39 @@ async def resource_error(
     detail = "A game with that title is already in your library." if isinstance(error, DuplicateGameTitle) else str(error)
     return JSONResponse({"detail": detail}, status_code=status[type(error)], headers={"Cache-Control": "no-store"})
 
+# Pydantic error types whose message describes the rule, never the rejected
+# value. Others (UUID or datetime parsing, for example) can quote the input.
+SAFE_ERROR_TYPES = {
+    "bool_type", "extra_forbidden", "greater_than", "greater_than_equal", "int_from_float",
+    "int_parsing", "int_type", "less_than", "less_than_equal", "list_type", "literal_error",
+    "missing", "string_too_long", "string_too_short", "string_type", "timezone_aware",
+}
+
+def field_label(loc: tuple) -> str | None:
+    name = next((part for part in reversed(loc) if isinstance(part, str) and part not in {"body", "query", "path"}), None)
+    if name is None:
+        return None
+    words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name).replace("_", " ")
+    return words[:1].upper() + words[1:].lower()
+
+def validation_message(errors: Sequence[dict[str, Any]]) -> str:
+    """A readable message for the first error that never repeats rejected input,
+    which can include credentials."""
+    if not errors:
+        return "Invalid request body."
+    error = errors[0]
+    if error.get("type") == "value_error" and "error" in error.get("ctx", {}):
+        message = str(error["ctx"]["error"])  # Our own validators' wording.
+    elif error.get("type") in SAFE_ERROR_TYPES:
+        message = f"{error['msg']}."
+    else:
+        return "Invalid request body."
+    label = field_label(tuple(error.get("loc", ())))
+    return f"{label}: {message}" if label else message
+
 @app.exception_handler(RequestValidationError)
-async def invalid_request(_request: Request, _error: RequestValidationError) -> JSONResponse:
-    # Validation errors can contain rejected input, including credentials.
-    return JSONResponse({"detail": "Invalid request body."}, status_code=422)
+async def invalid_request(_request: Request, error: RequestValidationError) -> JSONResponse:
+    return JSONResponse({"detail": validation_message(error.errors())}, status_code=422)
 
 @app.get("/health")
 def health() -> dict[str, str]:

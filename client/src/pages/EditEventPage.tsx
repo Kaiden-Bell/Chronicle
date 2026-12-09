@@ -67,6 +67,7 @@ function EditForm({ ev, pt, backTo }: { ev: JournalEvent; pt: PlaythroughDetail;
   const [date, setDate] = useState(toDateInput(ev.loggedAt))
   const [day, setDay] = useState(String(ev.day))
   const [saved, setSaved] = useState(false)
+  const [dayError, setDayError] = useState<string | null>(null)
 
   const dirty =
     title !== ev.title ||
@@ -83,6 +84,13 @@ function EditForm({ ev, pt, backTo }: { ev: JournalEvent; pt: PlaythroughDetail;
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSaved(false)
+    // Number('') is 0, so check the raw text before converting.
+    const dayNumber = Number(day)
+    if (day.trim() === '' || !Number.isInteger(dayNumber) || dayNumber < 1) {
+      setDayError('Day must be a whole number of 1 or more.')
+      return
+    }
+    setDayError(null)
     // Rebuilding an unchanged timestamp through Date can lose precision, so
     // loggedAt is only sent when the date was actually changed.
     const dateChanged = date !== '' && date !== toDateInput(ev.loggedAt)
@@ -91,7 +99,7 @@ function EditForm({ ev, pt, backTo }: { ev: JournalEvent; pt: PlaythroughDetail;
       details,
       type,
       importance,
-      day: Number(day),
+      day: dayNumber,
       ...(dateChanged && { loggedAt: fromDateInput(date, ev.loggedAt) }),
     }
     const ok = await update.mutateAsync({ id: ev.id, patch }).catch(() => null)
@@ -149,7 +157,7 @@ function EditForm({ ev, pt, backTo }: { ev: JournalEvent; pt: PlaythroughDetail;
       <p className="-mt-2 text-right text-xs text-muted" aria-live="polite">
         {dirty ? 'Unsaved changes' : saved ? 'All changes saved' : ''}
       </p>
-      <ErrorNote error={update.error ?? del.error} />
+      <ErrorNote error={dayError ?? update.error ?? del.error} />
       <div className="flex items-center justify-between border-t border-line-soft pt-5">
         <button
           type="button"

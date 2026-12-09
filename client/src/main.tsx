@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import { App } from './App'
 import { AuthProvider } from './auth/AuthProvider'
+import { setSessionUser } from './auth/session'
 import { ServiceError, SessionExpiredError } from './data'
 import './styles/index.css'
 
@@ -14,8 +15,7 @@ import './styles/index.css'
  */
 function onError(err: unknown) {
   if (!(err instanceof SessionExpiredError)) return
-  queryClient.clear()
-  queryClient.setQueryData(['session'], null)
+  setSessionUser(queryClient, null)
 }
 
 const queryClient: QueryClient = new QueryClient({
