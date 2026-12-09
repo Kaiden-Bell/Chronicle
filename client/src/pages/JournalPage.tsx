@@ -44,7 +44,7 @@ export function JournalPage() {
         <section aria-labelledby="timeline-heading" className="min-w-0">
           <div className="mb-5 flex items-center justify-between gap-4">
             <h2 id="timeline-heading" className="font-display text-[1.75rem] text-ink">
-              Journey Timeline
+              Recent Entries
             </h2>
             <label className="relative flex items-center gap-2 text-sm text-ink-soft">
               <Filter aria-hidden className="size-4" strokeWidth={1.6} />
@@ -96,9 +96,9 @@ export function JournalPage() {
               ))}
             </ol>
           )}
-          {shown.length > PAGE && (
+          {all.length > 0 && (
             <TextLink to={`/p/${pt.id}/timeline`} className="ml-8">
-              View all {shown.length} events →
+              {shown.length > PAGE ? `View all ${shown.length} events in the timeline →` : 'Search the timeline →'}
             </TextLink>
           )}
         </section>

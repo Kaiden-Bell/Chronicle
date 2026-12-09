@@ -21,7 +21,7 @@ export function EditEventPage() {
 
   const back = fromTimeline
     ? { to: `/p/${pt.id}/timeline`, label: `${pt.game.title} · Timeline search` }
-    : { to: `/p/${pt.id}/journal`, label: `${pt.game.title} · Journey Timeline` }
+    : { to: `/p/${pt.id}/journal`, label: `${pt.game.title} · Journal` }
 
   if (events.isPending) return <Loading />
   if (events.isError) return <QueryError error={events.error} onRetry={events.refetch} />
