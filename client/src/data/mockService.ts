@@ -226,6 +226,17 @@ export function createMockService(storage: KeyValueStorage, clock: () => Date = 
         return user
       }),
 
+    // The mock stores no passwords (any password signs in), so there is
+    // nothing to reset. Requests still validate the email like the backend.
+    requestPasswordReset: (email) =>
+      read(() => {
+        if (!/^\S+@\S+\.\S+$/.test(email.trim())) throw new ServiceError('Enter a valid email address.')
+      }),
+
+    resetPassword: async () => {
+      throw new ServiceError('Password reset needs the real backend. In demo mode, any password signs in.')
+    },
+
     /* ---------------- Games ---------------- */
 
     listGames: () =>

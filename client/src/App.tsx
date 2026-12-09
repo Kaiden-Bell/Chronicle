@@ -7,6 +7,7 @@ import { AuthPage } from './pages/AuthPage'
 import { CollectionsPage } from './pages/CollectionsPage'
 import { CurrentRedirect } from './pages/CurrentRedirect'
 import { EditEventPage } from './pages/EditEventPage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { HomePage } from './pages/HomePage'
 import { JournalPage } from './pages/JournalPage'
 import { LibraryPage } from './pages/LibraryPage'
@@ -15,6 +16,7 @@ import { ObjectivesPage } from './pages/ObjectivesPage'
 import { PlaythroughsPage } from './pages/PlaythroughsPage'
 import { ProgressPage } from './pages/ProgressPage'
 import { RecapPage } from './pages/RecapPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TimelinePage } from './pages/TimelinePage'
 import { TrackingPage } from './pages/TrackingPage'
@@ -34,6 +36,8 @@ export function App() {
       <Routes>
         <Route path="/signin" element={<AuthPage mode="signin" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         <Route
           element={

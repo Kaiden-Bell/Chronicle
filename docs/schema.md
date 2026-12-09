@@ -151,6 +151,14 @@ revoke the old token by deleting its row. Deleting a user cascades to their
 sessions. `users.password_hash` stores the encoded Argon2id hash for accounts
 registered through the API. See the [authentication contract](auth.md).
 
+## Version 4
+
+Migration 004 adds `password_reset_tokens`, with the same shape as
+`auth_sessions`: a SHA-256 digest of a random token, the user ID, and
+creation and expiration timestamps. Tokens last one hour. Requesting a new
+link deletes the user's older ones, and a successful reset deletes them all.
+Deleting a user cascades to their reset tokens.
+
 ## Not yet covered
 
 - **A17:** characters. `playthroughs.character` stays plain text. A `characters` table and an `event_characters` join table can be added without changing the tables above.

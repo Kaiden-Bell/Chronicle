@@ -18,6 +18,8 @@ export const routes = {
   signIn: (): Route => ['POST', '/auth/sign-in'],
   register: (): Route => ['POST', '/auth/register'],
   signOut: (): Route => ['POST', '/auth/sign-out'],
+  requestPasswordReset: (): Route => ['POST', '/auth/password-reset'],
+  resetPassword: (): Route => ['POST', '/auth/password-reset/confirm'],
   updateUser: (): Route => ['PATCH', '/auth/profile'],
 
   /* Games */

@@ -32,6 +32,8 @@ Every path in the tables includes the /api prefix. Path IDs are UUIDs.
 | `POST /api/auth/sign-out` | None | 204 | signOut |
 | `GET /api/auth/session` | None | 200 User or null | getSession |
 | `PATCH /api/auth/profile` | { displayName? } | 200 User | updateUser |
+| `POST /api/auth/password-reset` | { email } | 204 | requestPasswordReset |
+| `POST /api/auth/password-reset/confirm` | { token, password } | 200 User | resetPassword |
 | `GET /api/games` | None | 200 Game[] | listGames |
 | `POST /api/games` | NewGame | 201 Game | createGame |
 | `GET /api/games/{game_id}` | None | 200 Game | Individual read |
@@ -83,8 +85,10 @@ Errors use `{"detail": "message"}`. A missing or invalid session returns 401.
 On writes, a missing or rejected Origin returns 403, including when the
 caller is also signed out. Missing and unowned resources return the same
 404. Duplicate game titles within one library return 409. Invalid input
-and automatic event day overflow return 422. Database failures return a
-generic 503. The API takes owner identity from the session.
+and automatic event day overflow return 422. A 422 names the first invalid
+field and the rule it broke (for example `Title: This field is required.`),
+but never repeats the rejected value. An invalid or expired password reset
+link returns 400. Database failures return a generic 503. The API takes owner identity from the session.
 
 **Event editing:** Omit `loggedAt` from an event patch unless the date field
 actually changed. Rebuilding an unchanged timestamp with JavaScript Date
