@@ -55,6 +55,10 @@ const PT = qk.playthroughs
 
 export const useCreateGame = () => useServiceMutation(service.createGame, [qk.games, ['catalog']])
 
+// Deleting a game cascades to its playthroughs and everything inside them.
+export const useDeleteGame = () =>
+  useServiceMutation(service.deleteGame, [qk.games, ['catalog'], PT, ['events'], ['objectives'], ['checklists'], ['items']])
+
 export const useCreatePlaythrough = () => useServiceMutation(service.createPlaythrough, [PT, ['checklists']])
 
 export const useUpdatePlaythrough = () =>
