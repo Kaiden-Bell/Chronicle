@@ -11,6 +11,9 @@ export interface AuthState {
   register(input: { email: string; password: string; displayName: string }): Promise<User>
   signOut(): Promise<void>
   updateUser(patch: { displayName?: string }): Promise<User>
+  requestPasswordReset(email: string): Promise<void>
+  /** Set a new password from a reset link and sign in with it. */
+  resetPassword(input: { token: string; password: string }): Promise<User>
 }
 
 export const AuthContext = createContext<AuthState | null>(null)

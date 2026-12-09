@@ -1,4 +1,5 @@
 """Account endpoints and the session dependency for protected API routes."""
+import logging
 import re
 import secrets
 from collections.abc import Iterator
@@ -12,19 +13,23 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from psycopg.rows import dict_row
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from .config import AuthSettings, get_auth_settings, get_database_settings
 from .db import connect_database
 
 SESSION_COOKIE = "chronicle_session"
 SESSION_SECONDS = 7 * 24 * 60 * 60
+RESET_SECONDS = 60 * 60
+# secrets.token_urlsafe(32): used for both session cookies and reset links.
 SESSION_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+MIN_PASSWORD = 15
 DOMAIN_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 EMAIL = re.compile(rf"[a-z0-9!#$%&'*+/=?^_\x60{{|}}~.-]+@(?:{DOMAIN_LABEL}\.)+{DOMAIN_LABEL}")
 PASSWORD_HASHER = PasswordHasher()
 # Unknown accounts still go through the same Argon2id verification work.
 DUMMY_HASH = PASSWORD_HASHER.hash(secrets.token_urlsafe(32))
+logger = logging.getLogger("chronicle.auth")
 
 class User(BaseModel):
     id: UUID
@@ -40,6 +45,17 @@ class SignIn(BaseModel):
 
 class Register(SignIn):
     displayName: str = Field(max_length=100)
+
+class PasswordResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(max_length=320)
+
+class PasswordReset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: SecretStr = Field(max_length=64)
+    password: SecretStr = Field(max_length=128)
 
 class ProfilePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -64,6 +80,10 @@ def auth_database() -> Iterator[psycopg.Connection]:
         with connect_database(get_database_settings()) as connection:
             connection.row_factory = dict_row
             yield connection
+    except ValidationError:
+        # A pydantic ValidationError is a ValueError, but it means a bug in a
+        # handler, not an outage: let it surface as a 500 instead of a retried 503.
+        raise
     except (psycopg.Error, OSError, ValueError):
         raise HTTPException(503, "Database unavailable.") from None
 
@@ -100,12 +120,27 @@ def public_user(row: dict) -> User:
         createdAt=row["created_at"].astimezone(UTC),
     )
 
-def cookie_digest(request: Request) -> bytes | None:
-    token = request.cookies.get(SESSION_COOKIE, "")
+def token_digest(token: str) -> bytes | None:
     if SESSION_TOKEN.fullmatch(token):
         return sha256(token.encode("ascii")).digest()
 
     return None
+
+def new_token() -> tuple[str, bytes]:
+    token = secrets.token_urlsafe(32)
+    return token, sha256(token.encode("ascii")).digest()
+
+def cookie_digest(request: Request) -> bytes | None:
+    return token_digest(request.cookies.get(SESSION_COOKIE, ""))
+
+def hash_new_password(password: str) -> str:
+    """Hash a password chosen at registration or reset. Passwords are not trimmed."""
+    if len(password) < MIN_PASSWORD:
+        raise HTTPException(422, f"Password must be at least {MIN_PASSWORD} characters.")
+    try:
+        return PASSWORD_HASHER.hash(password)
+    except UnicodeEncodeError:
+        raise HTTPException(422, "Enter a valid password.") from None
 
 
 def session_user(request: Request, db: AuthDB) -> User | None:
@@ -143,8 +178,7 @@ def start_session(
     user: User, request: Request, response: Response, settings: AuthSettings, db: psycopg.Connection
 ) -> User:
     revoke_session(request, db)
-    token = secrets.token_urlsafe(32)
-    digest = sha256(token.encode("ascii")).digest()
+    token, digest = new_token()
     db.execute("""
         INSERT INTO auth_sessions (token_digest, user_id, expires_at)
         VALUES (%s, %s, now() + make_interval(secs => %s))
@@ -165,13 +199,7 @@ def register(
     if email is None:
         raise HTTPException(422, "Enter a valid email address.")
     display_name = clean_display_name(body.displayName)
-    password = body.password.get_secret_value()
-    if len(password) < 15:
-        raise HTTPException(422, "Password must be at least 15 characters.")
-    try:
-        password_hash = PASSWORD_HASHER.hash(password)
-    except UnicodeEncodeError:
-        raise HTTPException(422, "Enter a valid password.") from None
+    password_hash = hash_new_password(body.password.get_secret_value())
     row = db.execute("""
         INSERT INTO users (email, password_hash, display_name)
         VALUES (%s, %s, %s)
@@ -209,6 +237,52 @@ def sign_out(request: Request, response: Response, settings: AuthConfig, db: Aut
     response.delete_cookie(
         SESSION_COOKIE, path="/api", httponly=True, secure=settings.secure_cookie, samesite="lax"
     )
+
+
+@router.post("/password-reset", status_code=204, dependencies=[Depends(require_same_origin)], responses=INVALID_REQUEST)
+def request_password_reset(body: PasswordResetRequest, settings: AuthConfig, db: AuthDB) -> None:
+    """Issue a reset link. The response is the same whether or not the account
+    exists, so it can't be used to discover registered emails.
+
+    There is no email delivery yet: the link is written to the server log.
+    """
+    email = normalize_email(body.email)
+    if email is None:
+        raise HTTPException(422, "Enter a valid email address.")
+    row = db.execute("SELECT id FROM users WHERE email = %s", (email,)).fetchone()
+    if row is None:
+        return
+    # Only the newest link works.
+    db.execute("DELETE FROM password_reset_tokens WHERE user_id = %s", (row["id"],))
+    token, digest = new_token()
+    db.execute("""
+        INSERT INTO password_reset_tokens (token_digest, user_id, expires_at)
+        VALUES (%s, %s, now() + make_interval(secs => %s))
+    """, (digest, row["id"], RESET_SECONDS))
+    logger.warning("Password reset link for %s (valid 1 hour): %s/reset-password?token=%s", email, settings.origin, token)
+
+
+@router.post("/password-reset/confirm", dependencies=[Depends(require_same_origin)], responses=INVALID_REQUEST)
+def confirm_password_reset(
+    body: PasswordReset, request: Request, response: Response, settings: AuthConfig, db: AuthDB
+) -> User:
+    """Set a new password, sign out every session and sign this browser in."""
+    digest = token_digest(body.token.get_secret_value())
+    row = None if digest is None else db.execute("""
+        SELECT u.id, u.email, u.display_name, u.created_at
+        FROM password_reset_tokens AS t JOIN users AS u ON u.id = t.user_id
+        WHERE t.token_digest = %s AND t.expires_at > now()
+        FOR UPDATE OF t
+    """, (digest,)).fetchone()
+    # 400 rather than 401: the client treats 401 as "your session ended".
+    if row is None:
+        raise HTTPException(400, "This reset link is invalid or has expired. Request a new one.")
+    password_hash = hash_new_password(body.password.get_secret_value())
+    db.execute("UPDATE users SET password_hash = %s WHERE id = %s", (password_hash, row["id"]))
+    db.execute("DELETE FROM password_reset_tokens WHERE user_id = %s", (row["id"],))
+    db.execute("DELETE FROM auth_sessions WHERE user_id = %s", (row["id"],))
+
+    return start_session(public_user(row), request, response, settings, db)
 
 
 @router.get("/session")

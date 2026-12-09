@@ -2,7 +2,7 @@
 
 Built from the Discovery & Specification doc (FR-01 to FR-15, UC01 to UC12) and the Design doc (Figs 1 to 13).
 
-**Where things stand (Dec 2026):** the FastAPI + PostgreSQL backend is done (A1–A11, A15; see `docs/api.md`) and the frontend uses it by default through `client/src/data/apiService.ts` (A6, B1). The localStorage mock remains available with `VITE_DATA_SOURCE=mock`. It deploys to Render from `render.yaml` (B4). Remaining Level 1 work: password reset (A3/B2). Issues on GitHub track each item by its ID.
+**Where things stand (Dec 2026):** the FastAPI + PostgreSQL backend is done (A1–A11, A15; see `docs/api.md`) and the frontend uses it by default through `client/src/data/apiService.ts` (A6, B1). The localStorage mock remains available with `VITE_DATA_SOURCE=mock`. It deploys to Render from `render.yaml` (B4). Password reset (A3/B2) is done, which completes Level 1. The reset link is written to the server log because there is no email delivery yet (see `docs/auth.md`). Issues on GitHub track each item by its ID.
 
 **How the frontend talks to data:** every screen goes through one interface, `ChronicleService` in `client/src/data/service.ts`. The database work is done when a real implementation of that interface passes the same behaviour tests the mock passes (`client/src/data/mockService.test.ts`). The table shapes are already written out in `client/src/types/domain.ts`: one interface per table, and the `...Id` fields are the foreign keys.
 
@@ -54,7 +54,7 @@ Convert `client/src/types/domain.ts` into tables: `users` (or `profiles` if the 
 Done when: migrations run from scratch with one command, and the ER diagram is committed (it can also go in the next course doc).
 
 ### A3. User accounts and auth (FR-07)
-Register, sign in, sign out, get current session, update display name, and the "Forgot password?" link (currently a placeholder). Match the mock's validation messages so the UI doesn't change: valid email, password at least 6 characters, "An account with that email already exists.", "No account uses that email. Create one first."
+Register, sign in, sign out, get current session, update display name, and the "Forgot password?" link (currently a placeholder). Match the mock's validation messages so the UI doesn't change: valid email, password at least 15 characters, "An account with that email already exists.", "No account uses that email. Create one first."
 
 Done when: real accounts persist across browsers and wrong passwords are rejected.
 
@@ -142,7 +142,7 @@ In the interviews the sandbox player wanted fully custom categories (UC04 says t
 | FR-04 | Narrative timeline | 1 | Done | A9 |
 | FR-05 | Resume session recap | 1 | Done | A8, A13 |
 | FR-06 | Game library | 1 | Done | A2, A14 |
-| FR-07 | User accounts | 1 | Done (no real auth) | A3, A4 |
+| FR-07 | User accounts | 1 | Done | A3, A4 |
 | FR-08 | Find recorded events | 2 | Done (in browser) | A12 |
 | FR-09 | Track objectives | 2 | Done | A2 |
 | FR-10 | Item collection tracking | 2 | Done | A2 |

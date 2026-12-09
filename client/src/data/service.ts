@@ -34,6 +34,10 @@ export interface ChronicleService {
   register(input: { email: string; password: string; displayName: string }): Promise<User>
   signOut(): Promise<void>
   updateUser(patch: { displayName?: string }): Promise<User>
+  /** Issue a reset link if an account uses this email. Resolves either way, so it never reveals which emails exist. */
+  requestPasswordReset(email: string): Promise<void>
+  /** Set a new password from a reset link's token. Signs out every other session and signs this one in. */
+  resetPassword(input: { token: string; password: string }): Promise<User>
 
   /* Game library */
   listGames(): Promise<Game[]>
