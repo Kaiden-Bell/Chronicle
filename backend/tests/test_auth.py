@@ -1,4 +1,6 @@
+import logging
 import os
+import re
 import unittest
 from hashlib import sha256
 from unittest.mock import patch
@@ -15,6 +17,7 @@ from db_test_support import ORIGIN, TEST_DATABASE, DatabaseHTTPTestCase
 
 API = "/api/auth"
 TEST_PASSWORD = "fixture-password-with-spaces  "
+NEW_PASSWORD = "a-brand-new-password-after-reset"
 
 
 class AuthSettingsTests(unittest.TestCase):
@@ -228,3 +231,97 @@ class AuthTests(DatabaseHTTPTestCase):
         self.assertEqual(response.json(), {"detail": "Database unavailable."})
         self.assertNotIn("set-cookie", response.headers)
         self.assertEqual(self.db.execute("SELECT count(*) FROM users").fetchone(), (0,))
+
+    # ---------- password reset ----------
+
+    def request_reset(self, email="player@example.com", client=None):
+        """Request a reset link and return (response, token from the server log or None)."""
+        client = client or self.client
+        with self.assertLogs("chronicle.auth", "WARNING") as logs:
+            response = client.post(f"{API}/password-reset", json={"email": email})
+            # assertLogs fails when nothing is logged, so always log a marker.
+            logging.getLogger("chronicle.auth").warning("end of request")
+        match = re.search(r"/reset-password\?token=([A-Za-z0-9_-]{43})", "\n".join(logs.output))
+        return response, match.group(1) if match else None
+
+    def confirm_reset(self, token, password=NEW_PASSWORD, client=None):
+        client = client or self.client
+        return client.post(f"{API}/password-reset/confirm", json={"token": token, "password": password})
+
+    def test_reset_request_never_reveals_whether_an_account_exists(self):
+        self.assertEqual(self.register().status_code, 201)
+        known, token = self.request_reset(" PLAYER@example.com ")
+        unknown, no_token = self.request_reset("nobody@example.com")
+        self.assertEqual((known.status_code, known.content), (204, b""))
+        self.assertEqual((unknown.status_code, unknown.content), (204, b""))
+        self.assertEqual(known.headers["Cache-Control"], "no-store")
+        self.assertIsNotNone(token)
+        self.assertIsNone(no_token)
+        self.assertEqual(self.request_reset("not-an-email")[0].status_code, 422)
+
+    def test_reset_token_is_stored_as_a_digest_with_one_hour_lifetime(self):
+        user = self.register().json()
+        _, first = self.request_reset()
+        _, token = self.request_reset()
+        rows = self.db.execute("""
+            SELECT token_digest, user_id, extract(epoch FROM expires_at - created_at) FROM password_reset_tokens
+        """).fetchall()
+        # Only the newest link is kept.
+        self.assertEqual(rows, [(sha256(token.encode("ascii")).digest(), UUID(user["id"]), 3600)])
+        self.assertEqual(self.confirm_reset(first).status_code, 400)
+
+    def test_reset_changes_password_signs_out_everywhere_and_signs_this_browser_in(self):
+        user = self.register().json()
+        other = self.browser()
+        self.assertEqual(self.sign_in("player@example.com", client=other).status_code, 200)
+        _, token = self.request_reset()
+
+        reset = self.confirm_reset(token, client=self.browser())
+        self.assertEqual(reset.status_code, 200)
+        self.assertEqual(reset.json(), user)
+        self.assertEqual(reset.headers["Cache-Control"], "no-store")
+        self.assertIn(SESSION_COOKIE, reset.headers["Set-Cookie"])
+        self.assertNotIn(NEW_PASSWORD, reset.text)
+        # Sessions from before the reset are gone; only the new one remains.
+        self.assertIsNone(self.client.get(f"{API}/session").json())
+        self.assertIsNone(other.get(f"{API}/session").json())
+        self.assertEqual(self.db.execute("SELECT count(*) FROM auth_sessions").fetchone(), (1,))
+
+        self.assertEqual(self.sign_in("player@example.com").status_code, 401)
+        self.assertEqual(self.sign_in("player@example.com", NEW_PASSWORD).status_code, 200)
+        # Single use.
+        self.assertEqual(self.confirm_reset(token).status_code, 400)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM password_reset_tokens").fetchone(), (0,))
+
+    def test_invalid_or_expired_reset_tokens_are_rejected_without_signing_out(self):
+        self.assertEqual(self.register().status_code, 201)
+        _, token = self.request_reset()
+        self.db.execute("""
+            UPDATE password_reset_tokens SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'
+        """)
+        for bad in (token, "z" * 43, "short", ""):
+            with self.subTest(token=bad[:5]):
+                response = self.confirm_reset(bad)
+                # 400, not 401: the client treats 401 as an ended session.
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {"detail": "This reset link is invalid or has expired. Request a new one."})
+        self.assertEqual(self.client.get(f"{API}/session").json()["email"], "player@example.com")
+        self.assertEqual(self.sign_in("player@example.com").status_code, 200)
+
+    def test_weak_reset_password_keeps_the_link_usable(self):
+        self.assertEqual(self.register().status_code, 201)
+        _, token = self.request_reset()
+        short = self.confirm_reset(token, "too-short")
+        self.assertEqual(short.status_code, 422)
+        self.assertEqual(short.json(), {"detail": "Password must be at least 15 characters."})
+        self.assertNotIn("too-short", short.text)
+        self.assertEqual(self.confirm_reset(token).status_code, 200)
+
+    def test_reset_routes_require_the_configured_origin(self):
+        self.assertEqual(self.register().status_code, 201)
+        _, token = self.request_reset()
+        no_origin = self.enterContext(TestClient(app, base_url=ORIGIN))
+        self.assertEqual(no_origin.post(f"{API}/password-reset", json={"email": "player@example.com"}).status_code, 403)
+        self.assertEqual(self.confirm_reset(token, client=no_origin).status_code, 403)
+        self.assertEqual(self.confirm_reset(token, client=self.browser("http://evil.example")).status_code, 403)
+        self.assertEqual(self.confirm_reset(token).status_code, 200)

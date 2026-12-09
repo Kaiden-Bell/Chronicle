@@ -48,6 +48,10 @@ export function createApiService(http: Http): ChronicleService {
 
     updateUser: (patch) => call<User>(routes.updateUser(), patch),
 
+    requestPasswordReset: (email) => call<void>(routes.requestPasswordReset(), { email }),
+
+    resetPassword: (input) => call<User>(routes.resetPassword(), { token: input.token, password: input.password }),
+
     /* ---------------- Games ---------------- */
 
     listGames: () => call<Game[]>(routes.listGames()),

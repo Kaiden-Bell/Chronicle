@@ -38,6 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         qc.setQueryData(SESSION_KEY, user)
         return user
       },
+      requestPasswordReset: (email) => service.requestPasswordReset(email),
+      resetPassword: async (input) => startSession(await service.resetPassword(input)),
     }
   }, [qc, session.data, session.isPending, session.error, session.refetch])
 

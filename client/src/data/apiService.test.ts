@@ -91,6 +91,27 @@ describe('apiService', () => {
     expect(f.calls[1].body).toEqual({ displayName: 'Ada L.' })
   })
 
+  it('requests and confirms password resets', async () => {
+    const user = { id: 'u1', email: 'a@b.co', displayName: 'Ada', createdAt: T0 }
+    f.json(204)
+    expect(await svc.requestPasswordReset('a@b.co')).toBeUndefined()
+    f.json(200, user)
+    expect(await svc.resetPassword({ token: 't'.repeat(43), password: 'a long enough password' })).toEqual(user)
+
+    expect(f.calls.map(({ method, url, body }) => ({ method, url, body }))).toEqual([
+      { method: 'POST', url: '/api/auth/password-reset', body: { email: 'a@b.co' } },
+      { method: 'POST', url: '/api/auth/password-reset/confirm', body: { token: 't'.repeat(43), password: 'a long enough password' } },
+    ])
+  })
+
+  it('reports a bad reset link as a ServiceError, not a signed-out session', async () => {
+    f.json(400, { detail: 'This reset link is invalid or has expired. Request a new one.' })
+    const err = await svc.resetPassword({ token: 'old', password: 'a long enough password' }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ServiceError)
+    expect(err).not.toBeInstanceOf(SessionExpiredError)
+    expect((err as Error).message).toMatch(/expired/)
+  })
+
   it('treats a null session (or a 401) as signed out', async () => {
     f.json(200, null)
     expect(await svc.getSession()).toBeNull()

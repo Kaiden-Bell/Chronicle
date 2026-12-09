@@ -73,9 +73,9 @@ class SchemaTests(DatabaseSchemaTestCase):
     # ---------- applying the schema ----------
 
     def test_schema_applies_once(self):
-        self.assertEqual(self.initial_status, MigrationStatus(3, ()))
+        self.assertEqual(self.initial_status, MigrationStatus(4, ()))
         self.assertEqual(migrate(self.db, database=TEST_DATABASE, schema=self.schema), self.initial_status)
-        self.assertEqual(self.db.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall(), [(1,), (2,), (3,)])
+        self.assertEqual(self.db.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall(), [(1,), (2,), (3,), (4,)])
 
     # ---------- defaults ----------
 

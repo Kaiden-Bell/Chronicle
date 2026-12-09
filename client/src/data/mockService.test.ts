@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DEMO_EMAIL, type KeyValueStorage, createMockService } from './mockService'
-import type { ChronicleService } from './service'
+import { type ChronicleService, ServiceError } from './service'
 
 function memoryStorage(): KeyValueStorage {
   const map = new Map<string, string>()
@@ -40,6 +40,13 @@ describe('mockService', () => {
     await expect(svc.signIn({ email: 'nobody@x.io', password: 'secret' })).rejects.toThrow(/No account/)
     await expect(svc.register({ email: DEMO_EMAIL, password: 'a long enough password', displayName: 'A' })).rejects.toThrow(/already exists/)
     await expect(svc.register({ email: 'new@x.io', password: '123', displayName: 'A' })).rejects.toThrow(/15 characters/)
+  })
+
+  it('validates reset requests but cannot reset passwords it never stored', async () => {
+    await expect(svc.requestPasswordReset(DEMO_EMAIL)).resolves.toBeUndefined()
+    await expect(svc.requestPasswordReset('nobody@x.io')).resolves.toBeUndefined()
+    await expect(svc.requestPasswordReset('not an email')).rejects.toThrow(/valid email/)
+    await expect(svc.resetPassword({ token: 'x', password: 'a long enough password' })).rejects.toBeInstanceOf(ServiceError)
   })
 
   it('isolates data between users and persists across instances', async () => {
